@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p public/assets
           cp site/index.html site/style.css site/app.js site/releases.js public/
-          cp docs/assets/logo.png public/assets/
+          cp site/assets/logo.png site/assets/screen-library.png public/assets/
           touch public/.nojekyll
           node --check public/app.js
           node --check public/releases.js
