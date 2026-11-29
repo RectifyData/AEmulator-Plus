@@ -18,20 +18,17 @@ class WifiNeighborsTest {
         for (bars in 1..4) assertEquals(bars, (WifiEmu.rssiFor(bars) + 100) * 4 / 45)
     }
 
-    @Test fun neighboursAreStableLockedAndParseable() {
-        val a = WifiEmu.neighbors("Home")
-        assertEquals(a, WifiEmu.neighbors("Home"))
-        assertTrue(a.size in 4..5)
-        for (line in a) {
-            val f = line.split('|')
-            assertEquals(5, f.size)
-            assertTrue(f[2].contains("WPA2"))                                // never joinable
-            assertTrue(f[3].toInt() < WifiEmu.rssiFor(4))                     // weaker than ours
-            assertTrue(f[4].toInt() in 2400..5900)
-        }
-        // survives the properties file (newline separated) intact
-        assertEquals(a.joinToString("\n"), props(VmSettings(wifiSsid = "Home")).getProperty("neighbors"))
-        assertFalse(props(VmSettings(wifiNeighbors = false)).containsKey("neighbors"))
-        assertTrue(WifiEmu.neighbors("TP-Link_3F2A").none { it.startsWith("TP-Link_3F2A|") })
+    @Test fun configuredNeighboursAreStableAndParseable() {
+        val network = WifiNetworkDef("Guest", password = "guest-password", signal = 2)
+        val settings = VmSettings(wifiSsid = "Home", wifiExtra = listOf(network, network, network.copy(ssid = "Home")))
+        assertEquals(listOf(network), WifiEmu.usableExtras(settings))
+        val encoded = props(settings).getProperty("extras")
+        assertEquals(encoded, props(settings).getProperty("extras"))
+        val fields = encoded.split('|')
+        assertEquals(8, fields.size)
+        assertEquals(WifiEmu.rssiFor(2).toString(), fields[2])
+        assertEquals(WifiEmu.bssid("Guest"), fields[3])
+        assertEquals(WifiSecurity.WPA2.id, fields[4])
+        assertFalse(props(VmSettings()).containsKey("extras"))
     }
 }
