@@ -1,0 +1,84 @@
+name: Deploy project website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+      - 'docs/assets/logo.png'
+  workflow_run:
+    workflows: ["Build ROM tools preview"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Build and verify static website
+        run: |
+          mkdir -p public/assets
+          cp site/index.html site/style.css site/app.js site/releases.js public/
+          cp docs/assets/logo.png public/assets/
+          touch public/.nojekyll
+          node --check public/app.js
+          node --check public/releases.js
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          class Check(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  for attr in ("src", "href"):
+                      value = a.get(attr, "")
+                      if value and not value.startswith(("https://", "#")):
+                          assert (Path("public") / value).is_file(), value
+          Check().feed(Path("public/index.html").read_text())
+          PY
+      - name: Refresh release snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          releases = []
+          page = 1
+          while True:
+              batch = json.loads(subprocess.check_output(["gh", "api", f"repos/{'RectifyData/AEmulator-Plus'}/releases?per_page=100&page={page}"], text=True))
+              releases.extend(batch)
+              if len(batch) < 100: break
+              page += 1
+          data = [dict(tag=r["tag_name"],title=r["name"],date=r["published_at"],body=r["body"],preview=r["prerelease"],url=r["html_url"],assets=[dict(name=a["name"],size=a["size"],url=a["browser_download_url"]) for a in r["assets"]]) for r in releases if not r["draft"]]
+          Path("public/releases.js").write_text("window.RELEASES = " + json.dumps(data, ensure_ascii=True) + ";\n")
+          PY
+          node --check public/releases.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AEmulator-Plus-website
+          path: public
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deployment

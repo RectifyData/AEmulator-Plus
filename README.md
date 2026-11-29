@@ -25,6 +25,10 @@ AEmulator Plus boots a real Android 1.0–17 system image straight from a firmwa
 - Material 3 Expressive interface in 19 languages
 - Free and open source (GPL-3.0)
 
+## Project website
+
+[Project website](https://rectifydata.github.io/AEmulator-Plus/) · [Download index](docs/releases.md)
+
 ## Quick start
 
 1. Download the APK from the [newest-first release index](docs/releases.md) and install it.
