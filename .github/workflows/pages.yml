@@ -31,6 +31,7 @@ jobs:
           mkdir -p public/assets
           cp site/index.html site/style.css site/app.js site/releases.js public/
           cp site/assets/logo.png site/assets/screen-library.png public/assets/
+          python3 site/prepare_assets.py
           touch public/.nojekyll
           node --check public/app.js
           node --check public/releases.js
@@ -41,7 +42,7 @@ jobs:
               def handle_starttag(self, tag, attrs):
                   a = dict(attrs)
                   for attr in ("src", "href"):
-                      value = a.get(attr, "")
+                      value = a.get(attr, "").split("?")[0]
                       if value and not value.startswith(("https://", "#")):
                           assert (Path("public") / value).is_file(), value
           Check().feed(Path("public/index.html").read_text())
