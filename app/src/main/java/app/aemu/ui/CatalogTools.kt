@@ -94,7 +94,9 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                             TextButton(onClick = { prefs.edit().remove("tree").apply(); revision++ }) { Text("Use app storage") }
                         }
                     }
-                    "translators" -> items(TranslatorPackages.catalog) { pkg ->
+                    "translators" -> {
+                        item { Text("QEMU translates guest instructions into ARM64 code that runs on your phone’s CPU. Select an installed build in the VM’s settings.") }
+                        items(TranslatorPackages.catalog.take(TranslatorPackages.DEFAULT_LIMIT)) { pkg ->
                         val installed = remember(revision, pkg) { TranslatorPackages.file(ctx, pkg).canExecute() }
                         ElevatedCard(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -105,6 +107,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                                 }) { Text(if (installed) "Installed" else "Install") }
                             }
                         }
+                    }
                     }
                     "root" -> item { RootDiagnostics() }
                     "report" -> item { CompatibilityReportForm() }

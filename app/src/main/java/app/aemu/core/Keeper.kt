@@ -37,7 +37,28 @@ open class Keeper : Service() {
 
     companion object {
         private const val CH = "vm"
+        val visibleWindows = java.util.concurrent.atomic.AtomicInteger()
+        private const val BOOT_CHANNEL = "vm_boot_ready"
+        private const val BOOT_ID = 31000
         private const val ID = 1
+
+        fun booted(ctx: Context, img: GuestImage) {
+            if (visibleWindows.get() > 0) return
+            val manager = ctx.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(BOOT_CHANNEL, "VM boot completed", NotificationManager.IMPORTANCE_DEFAULT))
+            val slot = VmSlots.current()
+            val intent = app.aemu.ui.VmActivity.intentFor(ctx, slot, img.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val open = PendingIntent.getActivity(ctx, BOOT_ID + slot, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify(BOOT_ID + slot, Notification.Builder(ctx, BOOT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_vm).setContentTitle("${img.name} has booted")
+                .setContentText("Tap to open the VM").setContentIntent(open).setAutoCancel(true).build())
+        }
+
+        fun clearBootAlert(ctx: Context) {
+            ctx.getSystemService(NotificationManager::class.java).cancel(BOOT_ID + VmSlots.current())
+        }
+
         const val STOP = "app.aemu.KEEPER_STOP"
         const val SHUTDOWN = "app.aemu.KEEPER_SHUTDOWN"
 
@@ -71,6 +92,7 @@ open class Keeper : Service() {
         }
 
         fun release(ctx: Context) {
+            clearBootAlert(ctx)
             runCatching { ctx.stopService(Intent(ctx, VmSlots.keeperClass(VmSlots.current()))) }
         }
 

@@ -2750,6 +2750,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         everBooted = true
         log("★ $why in ${(bootDoneAt - bootAt) / 1000} s (UI not verified)")
         setState(State.RUNNING)
+        if (!recoveryMode && !lowPowerBoot && !stopping) runCatching { Keeper.booted(ctx, img) }
         Thread { magiskBootComplete() }.start()
         Thread { afterBoot() }.start()
     }

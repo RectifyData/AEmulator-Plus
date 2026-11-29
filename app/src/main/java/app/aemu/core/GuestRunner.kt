@@ -65,7 +65,7 @@ class GuestRunner(
             cmd += runner.absolutePath; cmd += props.absolutePath; cmd += "30"
         }
         // (native32 runs the guest's ARM code directly on an AArch32-capable phone; an x86 guest is always translated)
-        if (arch == GuestArch.ARM && img.settings.native32 && CpuInfo.hasAArch32) {
+        if (manualTranslator == null && arch == GuestArch.ARM && img.settings.native32 && CpuInfo.hasAArch32) {
             cmd += host
             cmd += argv.drop(1)
             return cmd

@@ -16,10 +16,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash gradlew :app:testDebugUnitTest --tests app.aemu.importer.BootPartitionSourceTest :app:assembleDebug --stacktrace
+      - name: Build APK and test ROM extraction
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! bash gradlew :app:assembleDebug :app:testDebugUnitTest --tests app.aemu.importer.BootPartitionSourceTest 2>&1 | tee build.log; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          lines = Path("build.log").read_text().splitlines()
+          errors = [s for s in lines if s.startswith(("e: ", "> ", "Execution failed", "Could not ")) or " FAILED" in s or "error:" in s]
+          for line in (errors or lines[-15:])[:35]:
+              print("::error::" + line.replace("%", "%25"))
+          PYTHON
+            exit 1
+          fi
       - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/*.apk AEmulator-Plus-ROM-tools.apk
-          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview."
+          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Background ROM imports, VM boot notifications, ten installable ARM32 CPU translator builds, Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview."

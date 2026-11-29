@@ -613,6 +613,12 @@ open class VmActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.aemu.core.Keeper.visibleWindows.incrementAndGet()
+        app.aemu.core.Keeper.clearBootAlert(this)
+    }
+
     override fun onResume() {
         super.onResume()
         windowTurns = windowManager.defaultDisplay.rotation
@@ -635,6 +641,7 @@ open class VmActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        app.aemu.core.Keeper.visibleWindows.decrementAndGet()
         if (::vm.isInitialized && panePos != null) hideFeeds()
         super.onStop()
     }
@@ -1722,7 +1729,7 @@ open class VmActivity : ComponentActivity() {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(24.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.vm_booting_short, seconds.toInt()), style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.vm_booting_short, seconds.toInt()), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -2159,6 +2166,9 @@ open class VmActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                     Text(vm.failure?.text(androidx.compose.ui.platform.LocalContext.current) ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(16.dp))
+                    if (!vm.recoveryMode) OutlinedButton(onClick = { showLog = true }) {
+                        Text(stringResource(R.string.log))
+                    }
                     if (vm.recoveryMode) {
                         // the recovery quit: let the person read why, try again, or go on to Android
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

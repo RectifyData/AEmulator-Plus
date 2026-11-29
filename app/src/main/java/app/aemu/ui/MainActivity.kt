@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private val model: LibraryModel by viewModels()
+    private val model by lazy { LibraryModel.shared(application) }
 
     /** Language this activity was created with: a change means its string resources are stale and need context recreation. */
     private var style = ""
@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleView(i: Intent?) {
+        if (i?.action == RomImportService.OPEN_IMPORT) homePage = "library"
         if (i?.getBooleanExtra("show_downloads", false) == true) {
             homePage = "downloads"
             i.removeExtra("show_downloads")

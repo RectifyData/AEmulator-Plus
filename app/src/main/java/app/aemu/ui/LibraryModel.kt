@@ -34,12 +34,19 @@ data class ImportState(
     val choice: PartitionPrompt? = null,
 )
 
-class LibraryModel(app: Application) : AndroidViewModel(app) {
+class LibraryModel private constructor(app: Application) : AndroidViewModel(app) {
+    companion object {
+        @Volatile private var instance: LibraryModel? = null
+        fun shared(app: Application): LibraryModel = instance ?: synchronized(this) {
+            instance ?: LibraryModel(app).also { instance = it }
+        }
+    }
+    @Volatile private var importCancelled = false
     private val _images = MutableStateFlow<List<GuestImage>>(emptyList())
     val images: StateFlow<List<GuestImage>> = _images
     private val _import = MutableStateFlow(ImportState())
     val import: StateFlow<ImportState> = _import
-    private var importer: Importer? = null
+    @Volatile private var importer: Importer? = null
     /** The question the import thread is waiting on, if any (see [ask]). */
     @Volatile private var pendingChoice: java.util.concurrent.CompletableFuture<Int>? = null
     /** The application context does not know the language picked in the app; this one does. */
@@ -65,36 +72,59 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
     fun import(uris: List<Uri>, deleteWhenDone: Boolean = false) {
         if (uris.isEmpty() || _import.value.active) return
         val ctx = getApplication<Application>()
-        val names = uris.map { displayName(it) }
-        _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start))
-        viewModelScope.launch(Dispatchers.IO) {
+        importCancelled = false
+        _import.value = ImportState(active = true, step = lctx.getString(R.string.import_start))
+        try {
+            val intent = android.content.Intent(ctx, RomImportService::class.java)
+                .putParcelableArrayListExtra("sources", ArrayList(uris)).putExtra("temporary", deleteWhenDone)
+            val documents = uris.filter { it.scheme == "content" }
+            if (documents.isNotEmpty()) {
+                val clip = android.content.ClipData.newRawUri("ROM", documents.first())
+                documents.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                intent.clipData = clip
+                intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startForegroundService(intent)
+        } catch (e: Exception) { importFailed(e) }
+    }
+
+    internal fun importFailed(e: Throwable) {
+        _import.value = _import.value.copy(active = false, choice = null, error = failureText(e))
+    }
+
+    internal fun performImport(uris: List<Uri>, deleteWhenDone: Boolean): ImportState {
+        val ctx = getApplication<Application>()
+        try {
+            val names = uris.map { displayName(it) }
+            _import.value = _import.value.copy(file = names.joinToString(", "))
             val log = ArrayList<String>()
             val imp = Importer(ctx,
                 onProgress = { step, p -> _import.value = _import.value.copy(step = step, progress = if (p >= 0) p else _import.value.progress.takeIf { it >= 0 } ?: -1f) },
                 log = { s -> log.add(s); _import.value = _import.value.copy(log = log.takeLast(50)) })
             imp.chooser = PartitionChooser { prompt -> ask(prompt) }
             importer = imp
-            try {
-                // умолчания из настроек приложения поверх того, что подобрал анализатор (экран, частоты)
-                val raw = imp.importAll(uris.zip(names) { u, n -> Importer.Source(u, n) })
-                val d = app.aemu.AppPrefs.defaults(ctx)
-                // A VM archive already contains the user's complete settings.
-                val img = if (names.any { it.endsWith(".aessvm", true) }) raw else raw.copy(settings = raw.settings.copy(gpu = d.gpu, jit = d.jit && !(raw.arch.foreign.let { it && raw.arch != app.aemu.core.GuestArch.ARM }), netProxy = d.netProxy,
-                    showNavBar = d.showNavBar, navButtons = d.navButtons, trackball = d.trackball,
-                    trackballDpad = d.trackballDpad, trackballStepDp = d.trackballStepDp,
-                    mouseKeyboard = d.mouseKeyboard, keypad = d.keypad, spen = d.spen,
-                    keepScreenOn = d.keepScreenOn, showLed = d.showLed))
-                if (img != raw) ImageStore.save(ctx, img)
-                _import.value = _import.value.copy(active = false, done = img, step = lctx.getString(R.string.import_ready), progress = 1f)
-                if (deleteWhenDone) uris.forEach { u -> if (u.scheme == "file") u.path?.let { java.io.File(it).delete() } }
-            } catch (t: Throwable) {
-                _import.value = _import.value.copy(active = false, error = failureText(t))
-            } finally {
-                importer = null
-                refresh()
-            }
+            if (importCancelled) throw java.io.IOException("cancelled")
+            // умолчания из настроек приложения поверх того, что подобрал анализатор (экран, частоты)
+            val raw = imp.importAll(uris.zip(names) { u, n -> Importer.Source(u, n) })
+            val d = app.aemu.AppPrefs.defaults(ctx)
+            // A VM archive already contains the user's complete settings.
+            val img = if (names.any { it.endsWith(".aessvm", true) }) raw else raw.copy(settings = raw.settings.copy(gpu = d.gpu, jit = d.jit && !(raw.arch.foreign.let { it && raw.arch != app.aemu.core.GuestArch.ARM }), netProxy = d.netProxy,
+                showNavBar = d.showNavBar, navButtons = d.navButtons, trackball = d.trackball,
+                trackballDpad = d.trackballDpad, trackballStepDp = d.trackballStepDp,
+                mouseKeyboard = d.mouseKeyboard, keypad = d.keypad, spen = d.spen,
+                keepScreenOn = d.keepScreenOn, showLed = d.showLed))
+            if (img != raw) ImageStore.save(ctx, img)
+            if (deleteWhenDone) uris.forEach { u -> if (u.scheme == "file") u.path?.let { java.io.File(it).delete() } }
+            return _import.value.copy(active = false, done = img, step = lctx.getString(R.string.import_ready), progress = 1f)
+        } catch (t: Throwable) {
+            return _import.value.copy(active = false, choice = null, error = failureText(t))
+        } finally {
+            importer = null
+            refresh()
         }
     }
+
+    internal fun finishImport(result: ImportState) { _import.value = result }
 
     private fun displayName(uri: Uri): String {
         if (uri.scheme == "file") uri.path?.let { return java.io.File(it).name }
@@ -144,7 +174,7 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
     /** The answer to [ImportState.choice]: the position of the option picked, or [PartitionChooser.CANCEL] to stop the import. */
     fun answerChoice(index: Int) { pendingChoice?.complete(index) }
 
-    fun cancelImport() { importer?.cancelled = true; cloneCancelled = true; pendingChoice?.complete(PartitionChooser.CANCEL) }
+    fun cancelImport() { importCancelled = true; importer?.cancelled = true; cloneCancelled = true; pendingChoice?.complete(PartitionChooser.CANCEL) }
 
     /** A machine is running (each lives in a process of its own, see VmSlots); its files must not be changed under it. */
     fun vmRunning(): Boolean = app.aemu.core.VmSlots.anyAlive(getApplication<Application>())

@@ -175,6 +175,8 @@
 
         <activity android:name=".ui.VmRestartActivity" android:exported="false" />
 
+        <service android:name=".ui.RomImportService" android:exported="false" android:foregroundServiceType="dataSync" />
+
         <!-- catalog ROM downloads: keeps a download going with the screen off or the app minimised -->
         <service
             android:name=".catalog.RomDownloadService"

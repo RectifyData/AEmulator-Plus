@@ -21,7 +21,7 @@ object QemuFallback {
         val names = mutableListOf(engine.qemu, engine.qemuXperiaPlay)
         if (engine == Engine.KK && img.api in 1..2) names += LegacyFirmware.API1_TRANSLATOR
         if (engine == Engine.KK && LegacyFirmware.isPreRelease(img.release)) names += LegacyFirmware.PRE_RELEASE_TRANSLATOR
-        if (engine == Engine.KK) names += TranslatorPackages.catalog.map { it.id }
+        if (engine == Engine.KK) names += TranslatorPackages.catalog.filter { it.supports(img) }.map { it.id }
         return names.distinct().filter { paths.nativeBin(it).canExecute() }
     }
 
