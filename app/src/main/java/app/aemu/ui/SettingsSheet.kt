@@ -255,7 +255,12 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 "32-bit firmware of Android 8+ (Wear OS 9, ...): run it on the arm64 engine through qemu-arm. The universal engine cannot start it (binder protocol 8). With the GPU option on, apps' OpenGL ES drawing goes to the phone's GPU (8.0+). Takes effect on the next start.",
                 s.translate32
             ) { s = s.copy(translate32 = it) }
-            val effectiveImage = img.copy(settings = s).effective()
+            val vmPaths = remember(img.id) { app.aemu.core.VmPaths(ctx, img.id) }
+            val binder64 = remember(img.id) { app.aemu.core.BinderProtocol.wants8(vmPaths) }
+            val effectiveImage = img.copy(settings = s).effective(binder64)
+            Text("Recommended for this VM", style = MaterialTheme.typography.titleSmall)
+            Text(remember(effectiveImage) { app.aemu.core.QemuFallback.recommendation(effectiveImage, vmPaths) },
+                style = MaterialTheme.typography.bodyMedium)
             val translators = remember(img.id, effectiveImage.engine) {
                 app.aemu.core.QemuFallback.choices(effectiveImage, app.aemu.core.VmPaths(ctx, img.id))
             }
