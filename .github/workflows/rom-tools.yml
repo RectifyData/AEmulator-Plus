@@ -24,8 +24,10 @@ jobs:
             python3 - <<'PYTHON'
           from pathlib import Path
           lines = Path("build.log").read_text().splitlines()
-          errors = [s for s in lines if s.startswith(("e: ", "> ", "Execution failed", "Could not ")) or " FAILED" in s or "error:" in s]
-          for line in (errors or lines[-15:])[:35]:
+          errors = [s for s in lines if s.startswith("e: ") or "error:" in s]
+          if not errors:
+              errors = [s for s in lines if not s.startswith("> Task") and ("FAILED" in s or s.startswith(("> ", "Execution failed", "Could not "))) ]
+          for line in (errors or lines[-10:])[:9]:
               print("::error::" + line.replace("%", "%25"))
           PYTHON
             exit 1
