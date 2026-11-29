@@ -912,7 +912,10 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (s.active) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } else TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+                if (s.active) TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } else {
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+                    s.done?.let { img -> Button(onClick = { onDismiss(); VmActivity.start(ctx, img.id) }) { Text(stringResource(R.string.start)) } }
+                }
             }
         }
     }

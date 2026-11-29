@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val sections = linkedMapOf(
-    "downloads" to "Downloaded ROMs", "location" to "Download location",
+    "downloads" to "Downloaded ROMs", "location" to "Storage",
     "move" to "Move to Downloads", "translators" to "CPU translators",
     "report" to "Compatibility report", "root" to "Root diagnostics"
 )
@@ -106,6 +106,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: Li
                             Text(path, style = MaterialTheme.typography.titleMedium)
                             Button(onClick = { picker.launch(null) }) { Text("Choose folder") }
                             TextButton(onClick = { prefs.edit().remove("tree").apply(); revision++ }) { Text("Use app storage") }
+                            FilledTonalButton(onClick = { navigate("move") }) { Text("Move existing ROMs to Downloads") }
                         }
                     }
                     "translators" -> {
@@ -133,7 +134,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: Li
                     "report" -> item { CompatibilityReportForm() }
                     else -> {
                         item { ToolCard("Browse firmware catalog", "Community ROMs and saved additions") { ctx.startActivity(Intent(ctx, RomCatalogActivity::class.java)) } }
-                        items(sections.keys.filter { it != "translators" }) { id -> ToolCard(sections.getValue(id)) { navigate(id) } }
+                        items(sections.keys.filter { it != "translators" && it != "move" }) { id -> ToolCard(sections.getValue(id)) { navigate(id) } }
                     }
                 }
             }

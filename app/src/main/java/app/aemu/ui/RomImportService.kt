@@ -71,10 +71,11 @@ class RomImportService : Service() {
             state.choice != null -> "Choose a partition to continue importing"
             else -> "Importing ROM"
         }
-        val detail = state.error ?: state.done?.name ?: listOf(state.file, state.step).filter { it.isNotBlank() }.joinToString(" · ")
+        val detail = when { state.choice != null -> "Tap to select a partition and resume"; state.done != null -> "Tap to open and start " + state.done.name; else -> state.error ?: listOf(state.file, state.step).filter { it.isNotBlank() }.joinToString(" · ") }
         return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_vm)
             .setContentTitle(title).setContentText(detail).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(!finished).setAutoCancel(finished)
+            .apply { if (state.choice != null || state.done != null) addAction(Notification.Action.Builder(null, if (state.choice != null) "Choose partition" else "Open VM library", open).build()) }
             .apply { if (!finished) setProgress(100, (100 * state.progress.coerceIn(0f, 1f)).toInt(), state.progress < 0) }
             .build()
     }

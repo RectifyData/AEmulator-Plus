@@ -61,6 +61,18 @@ private fun CatalogScreen(onBack: () -> Unit) {
     // the sub category folder open inside the selected section, -1 = the section itself
     var selectedSub by rememberSaveable { mutableIntStateOf(-1) }
     var submitting by rememberSaveable { mutableStateOf(false) }
+    var personal by remember { mutableStateOf(PersonalRomCatalog.load(ctx)) }
+    var editing by remember { mutableStateOf(false) }
+    var editIndex by remember { mutableIntStateOf(-1) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var removeIndex by remember { mutableIntStateOf(-1) }
+    fun edit(index: Int) {
+        editIndex = index
+        val entry = personal.getOrNull(index)
+        name = entry?.device.orEmpty(); url = entry?.url.orEmpty(); notes = entry?.comment.orEmpty(); editing = true
+    }
     val apiBase = CatalogUrls.apiBase(source)
     // The download runs in RomDownloadService, so it goes on with the screen off or the app minimised. A download
     // button first checks the link: a file (binary / archive) is downloaded and handed to the importer on the home
@@ -136,6 +148,18 @@ private fun CatalogScreen(onBack: () -> Unit) {
         key(selectedSection, selectedSub) {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(pad), state = rememberLazyListState(),
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (selectedSection < 0) {
+                item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("My catalog", style = MaterialTheme.typography.headlineSmall)
+                    Text("Your private firmware links, available even when the community catalog is offline.")
+                    FilledTonalButton(onClick = { edit(-1) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null); Text("Add ROM") }
+                } }
+                personal.forEachIndexed { index, rom -> item(key = "personal-$index") {
+                    Column { CatalogRomCard(rom, startDownload); Row { TextButton(onClick = { edit(index) }) { Text("Edit") }; TextButton(onClick = { removeIndex = index }) { Text("Remove") } } }
+                } }
+                item { HorizontalDivider(); Text("Community catalog", style = MaterialTheme.typography.headlineSmall) }
+                if (apiBase != null) item { OutlinedButton(onClick = { submitting = true }) { Text("Submit a community ROM") } }
+            }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { problem -> item {
                 Card {
@@ -238,6 +262,24 @@ private fun CatalogScreen(onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { RomDownloadService.cancel() }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text(if (editIndex < 0) "Add personal ROM" else "Edit personal ROM") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it.take(150) }, label = { Text("ROM name") }, singleLine = true)
+            OutlinedTextField(url, { url = it.take(8192) }, label = { Text("HTTPS download or page link") }, singleLine = true)
+            OutlinedTextField(notes, { notes = it.take(1000) }, label = { Text("Description / notes") })
+            Text("Private to this device. Compatibility is unverified.", style = MaterialTheme.typography.bodySmall)
+        } },
+        confirmButton = { TextButton(enabled = name.isNotBlank() && PersonalRomCatalog.valid(url) != null && (editIndex >= 0 || personal.size < 500), onClick = {
+            val entry = CatalogRom(name.trim(), "", "", -1, notes.trim(), PersonalRomCatalog.valid(url))
+            val next = personal.toMutableList().apply { if (editIndex in indices) set(editIndex, entry) else add(entry) }
+            PersonalRomCatalog.save(ctx, next); personal = next; editing = false
+        }) { Text("Save") } }, dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } })
+    if (removeIndex in personal.indices) AlertDialog(onDismissRequest = { removeIndex = -1 }, title = { Text("Remove catalog entry?") },
+        text = { Text("Only the saved link is removed. Downloaded ROMs and VMs are kept.") },
+        confirmButton = { TextButton(onClick = {
+            val next = personal.toMutableList().apply { removeAt(removeIndex) }
+            PersonalRomCatalog.save(ctx, next); personal = next; removeIndex = -1
+        }) { Text("Remove") } }, dismissButton = { TextButton(onClick = { removeIndex = -1 }) { Text("Cancel") } })
     if (submitting && apiBase != null) SubmitRomDialog(apiBase) { submitting = false }
 }
 
@@ -261,7 +303,7 @@ private fun CatalogRomCard(rom: CatalogRom, onDownload: (String) -> Unit) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(rom.device, style = MaterialTheme.typography.titleMedium)
-                Text(listOf("Android ${rom.android}", rom.skin).filter { it.isNotBlank() }.joinToString(" · "),
+                Text(listOf(rom.android.takeIf { it.isNotBlank() }?.let { "Android $it" }.orEmpty(), rom.skin).filter { it.isNotBlank() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(status), color = statusColor, style = MaterialTheme.typography.labelLarge)
                 if (rom.comment.isNotEmpty()) Text(rom.comment, style = MaterialTheme.typography.bodyMedium)

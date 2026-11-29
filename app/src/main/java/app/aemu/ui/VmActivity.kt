@@ -1525,6 +1525,28 @@ open class VmActivity : ComponentActivity() {
             dismissButton = { OutlinedButton(onClick = { vm.resetBattery(); onDone() }) { Text(stringResource(R.string.m_reset)) } })
     }
 
+    private fun retryTranslator(next: String) {
+        if (!endingVm.compareAndSet(false, true)) return
+        heldNavKeys.releaseAll()
+        val id = vm.img.id
+        val ctx = applicationContext
+        thread(name = "retry-translator") {
+            val result = runCatching {
+                vm.stop()
+                checkNotNull(ImageStore.update(ctx, id) { it.copy(settings = it.settings.copy(translatorOverride = next, native32 = false)) })
+            }
+            runOnUiThread {
+                if (result.isSuccess) {
+                    VmHost.vm = null
+                    restartProcess(id)
+                } else {
+                    endingVm.set(false)
+                    toast("Could not save translator. Check storage and retry.")
+                }
+            }
+        }
+    }
+
     private fun rebootVm(recovery: Boolean = false) {
         if (!endingVm.compareAndSet(false, true)) return
         heldNavKeys.releaseAll()
@@ -2166,6 +2188,18 @@ open class VmActivity : ComponentActivity() {
                     Spacer(Modifier.height(8.dp))
                     Text(vm.failure?.text(androidx.compose.ui.platform.LocalContext.current) ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(16.dp))
+                    if (!vm.recoveryMode) {
+                        val next = remember(vm.img, state) {
+                            val choices = app.aemu.core.QemuFallback.choices(vm.img, vm.paths)
+                            val current = vm.settings.translatorOverride.takeIf { it in choices }
+                                ?: app.aemu.core.QemuFallback.automatic(vm.img, vm.paths)
+                            choices.drop(choices.indexOf(current) + 1).firstOrNull { it != current }
+                        }
+                        next?.let { id ->
+                            FilledTonalButton(onClick = { retryTranslator(id) }, modifier = Modifier.fillMaxWidth()) { Text("Try another translator") }
+                            Text(translatorLabel(id) + " · untested for this failure", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (!vm.recoveryMode) OutlinedButton(onClick = { showLog = true }) {
                         Text(stringResource(R.string.log))
                     }
