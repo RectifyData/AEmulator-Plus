@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -220,8 +221,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeWithTabs(model: LibraryModel, page: String, navigate: (String) -> Unit) {
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val ctx = LocalContext.current
+    val images by model.images.collectAsState()
+    var translatorFor by remember { mutableStateOf<GuestImage?>(null) }
+    translatorFor?.let { img -> TranslatorPickerDialog(img, img.settings, { translatorFor = null }) { s -> model.updateSettings(img, s); translatorFor = null } }
     androidx.activity.compose.BackHandler(enabled = page != "library") {
-        navigate(if (page == "tools") "library" else "tools")
+        navigate(if (page == "tools" || page == "translators") "library" else "tools")
     }
     val tabs by rememberVmTabs()
     val bar = tabs.isNotEmpty()
@@ -229,20 +234,24 @@ private fun HomeWithTabs(model: LibraryModel, page: String, navigate: (String) -
         if (bar) VmTabStrip(tabs = tabs, current = null, topInset = true)
         Box(Modifier.weight(1f).fillMaxWidth()
             .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
-            if (page == "library") holder.SaveableStateProvider("library") { Library(model) }
-            else RomToolsScreen(page, navigate) { uri -> model.import(uri); navigate("library") }
+            if (page == "library") holder.SaveableStateProvider("library") { Library(model, onTranslator = { translatorFor = it }) }
+            else RomToolsScreen(page, navigate, images, onTranslator = { translatorFor = it }) { uri -> model.import(uri); navigate("library") }
         }
         androidx.compose.material3.NavigationBar {
             NavigationBarItem(selected = page == "library", onClick = { navigate("library") },
                 icon = { Icon(Icons.Rounded.Android, null) }, label = { Text("Library") })
-            NavigationBarItem(selected = page != "library", onClick = { navigate("tools") },
-                icon = { Icon(Icons.Rounded.Tune, null) }, label = { Text("ROM tools") })
+            NavigationBarItem(selected = page != "library" && page != "translators", onClick = { navigate("tools") },
+                icon = { Icon(Icons.Rounded.FolderOpen, null) }, label = { Text("ROMs") })
+            NavigationBarItem(selected = page == "translators", onClick = { navigate("translators") },
+                icon = { Icon(Icons.Rounded.Memory, null) }, label = { Text("Translators") })
+            NavigationBarItem(selected = false, onClick = { ctx.startActivity(Intent(ctx, AppSettingsActivity::class.java)) },
+                icon = { Icon(Icons.Rounded.Settings, null) }, label = { Text("Settings") })
         }
     }
 }
 
 @Composable
-fun Library(model: LibraryModel) {
+fun Library(model: LibraryModel, onTranslator: (GuestImage) -> Unit = {}) {
     val images by model.images.collectAsState()
     val imp by model.import.collectAsState()
     val ctx = LocalContext.current
@@ -371,7 +380,7 @@ fun Library(model: LibraryModel) {
             LibraryDragAutoScroll(controller)
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 state = gridState,
-                columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(148.dp),
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(170.dp),
                 modifier = Modifier.fillMaxSize().padding(pad)
                     .libraryDragGesture(controller) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
@@ -408,6 +417,7 @@ fun Library(model: LibraryModel) {
                                 active = img.id in activeVmIds,
                                 onStart = { VmActivity.start(ctx, img.id) },
                                 onSettings = { settingsFor = img },
+                                onTranslator = { onTranslator(img) },
                                 onRename = { renameFor = img },
                                 onNewMachine = { containerFrom = img },
                                 onReset = { resetFor = img },
@@ -496,6 +506,7 @@ fun Library(model: LibraryModel) {
                                             img,
                                             onStart = { VmActivity.start(ctx, img.id) },
                                             onSettings = { settingsFor = img },
+                                            onTranslator = { onTranslator(img) },
                                             onRename = { renameFor = img },
                                             onDelete = { deleteFor = img },
                                             onMoveToFolder = { moveFor = img },
@@ -909,7 +920,7 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun ImageCard(img: GuestImage, onStart: () -> Unit, onSettings: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onMoveToFolder: () -> Unit, baseName: String? = null, active: Boolean = false, modifier: Modifier = Modifier) {
+private fun ImageCard(img: GuestImage, onStart: () -> Unit, onSettings: () -> Unit, onTranslator: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onMoveToFolder: () -> Unit, baseName: String? = null, active: Boolean = false, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val lowPowerLabel = stringResource(R.string.lpm_start)
     Card(modifier = modifier, shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -939,6 +950,9 @@ private fun ImageCard(img: GuestImage, onStart: () -> Unit, onSettings: () -> Un
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             ImportWarnings.visible(img.warnings).firstOrNull()?.let { Text("⚠ " + ImportWarnings.text(ctx, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
             Spacer(Modifier.height(12.dp))
+            androidx.compose.material3.FilledTonalButton(onClick = onTranslator, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Memory, null); Spacer(Modifier.width(8.dp)); Text("Translator · " + translatorLabel(img.settings.translatorOverride), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = ButtonDefaults.shape, color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,

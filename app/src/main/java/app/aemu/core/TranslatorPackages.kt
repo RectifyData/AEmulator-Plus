@@ -12,6 +12,13 @@ object TranslatorPackages {
                        val bytes: Long, val binary: String, val family: String) {
         val id = if (family == "Universal ARM32") "qemu-kk-$version" else "$binary-$version"
         val title = "$family · $version"
+        val description: String get() = when (family) {
+            "Universal ARM32" -> "General-purpose universal-engine ARM32 build. Historical version $version; speed and boot improvements are unverified."
+            "ARM32 relocated mmap" -> "Changes the guest memory mapping base to address legacy linker conflicts."
+            "Android 1.0–1.1 ARM32" -> "Special framebuffer handling for Android 1.0 and 1.1."
+            "Pre-1.0 ARM32" -> "Executable heap support for early pre-release Android runtimes."
+            else -> "Experimental translator."
+        }
         fun supports(img: GuestImage) = img.arch == GuestArch.ARM && img.engine == Engine.KK && when (binary) {
             LegacyFirmware.API1_TRANSLATOR -> img.api in 1..2
             LegacyFirmware.PRE_RELEASE_TRANSLATOR -> LegacyFirmware.isPreRelease(img.release)

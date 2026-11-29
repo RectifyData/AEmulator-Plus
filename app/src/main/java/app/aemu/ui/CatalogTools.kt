@@ -26,18 +26,19 @@ import kotlinx.coroutines.withContext
 
 private val sections = linkedMapOf(
     "downloads" to "Downloaded ROMs", "location" to "Download location",
-    "move" to "Move to Downloads", "translators" to "Architecture translator catalog",
+    "move" to "Move to Downloads", "translators" to "CPU translators",
     "report" to "Compatibility report", "root" to "Root diagnostics"
 )
 
 @Composable
-internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom: (Uri) -> Unit) {
+internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: List<app.aemu.core.GuestImage> = emptyList(), onTranslator: (app.aemu.core.GuestImage) -> Unit = {}, importRom: (Uri) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember(ctx) { RomShelf.preferences(ctx) }
     val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember(page) { mutableStateOf("") }
+    var deleteFor by remember { mutableStateOf<Pair<String, Uri>?>(null) }
     fun runOperation(success: String, operation: () -> Unit) {
         if (busy) return
         busy = true
@@ -59,9 +60,10 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
             revision++
         } catch (e: SecurityException) { message = e.localizedMessage.orEmpty() }
     }
+    deleteFor?.let { (name, uri) -> AlertDialog(onDismissRequest = { deleteFor = null }, title = { Text("Delete ROM?") }, text = { Text("Permanently delete $name from downloads? Imported VMs are not removed.") }, confirmButton = { TextButton(onClick = { deleteFor = null; runOperation("Deleted $name") { RomShelf.delete(ctx, uri) } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleteFor = null }) { Text("Cancel") } }) }
     Scaffold(topBar = {
         LargeFlexibleTopAppBar(title = { Text(sections[page] ?: "ROM tools") }, navigationIcon = {
-            if (page != "tools") IconButton(onClick = { navigate("tools") }) {
+            if (page != "tools" && page != "translators") IconButton(onClick = { navigate("tools") }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to ROM tools")
             }
         })
@@ -82,7 +84,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { importRom(uri) }) { Text("Import") }
                                         TextButton(enabled = !busy, onClick = {
-                                            runOperation("Deleted $name") { RomShelf.delete(ctx, uri) }
+                                            deleteFor = name to uri
                                         }) { Text("Delete") }
                                     }
                                 }
@@ -107,13 +109,19 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                         }
                     }
                     "translators" -> {
-                        item { Text("QEMU translates guest instructions into ARM64 code that runs on your phone’s CPU. Select an installed build in the VM’s settings.") }
+                        item { Text("Choose a translator for a VM or install a build.", style = MaterialTheme.typography.titleMedium) }
+                        if (images.isEmpty()) item { Text("Import a VM first to select its translator.") }
+                        items(images, key = { "vm-" + it.id }) { img -> ToolCard(img.name, translatorLabel(img.settings.translatorOverride)) { onTranslator(img) } }
+                        item { HorizontalDivider(); Text("Available builds", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall) }
                         items(TranslatorPackages.catalog.take(TranslatorPackages.DEFAULT_LIMIT)) { pkg ->
                         val installed = remember(revision, pkg) { TranslatorPackages.file(ctx, pkg).canExecute() }
                         ElevatedCard(Modifier.fillMaxWidth()) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(pkg.title, Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(pkg.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(pkg.description, style = MaterialTheme.typography.bodySmall)
+                                }
                                 Button(enabled = !installed && !busy, onClick = {
                                     runOperation("Select the installed translator in VM settings.") { TranslatorPackages.install(ctx, pkg) }
                                 }) { Text(if (installed) "Installed" else "Install") }
@@ -123,7 +131,10 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                     }
                     "root" -> item { RootDiagnostics() }
                     "report" -> item { CompatibilityReportForm() }
-                    else -> items(sections.keys.toList()) { id -> ToolCard(sections.getValue(id)) { navigate(id) } }
+                    else -> {
+                        item { ToolCard("Browse firmware catalog", "Community ROMs and saved additions") { ctx.startActivity(Intent(ctx, RomCatalogActivity::class.java)) } }
+                        items(sections.keys.filter { it != "translators" }) { id -> ToolCard(sections.getValue(id)) { navigate(id) } }
+                    }
                 }
             }
         }

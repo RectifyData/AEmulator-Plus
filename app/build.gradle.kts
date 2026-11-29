@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URI
 import java.security.MessageDigest
 
 plugins {
@@ -11,7 +12,7 @@ plugins {
 val legalAssetsDir = layout.buildDirectory.dir("generated/legalAssets")
 val copyLegalNotices = tasks.register<Copy>("copyLegalNotices") {
     from(rootProject.file("LICENSE"), rootProject.file("NOTICE.md"),
-        rootProject.file("docs/build-source.md"), rootProject.file("docs/license-audit.md"))
+        rootProject.file("docs/build-source.md"), rootProject.file("docs/license-audit.md"), rootProject.file("docs/google-sans-OFL.txt"))
     into(legalAssetsDir.map { it.dir("legal") })
 }
 
@@ -52,7 +53,27 @@ val previewRun = providers.gradleProperty("previewRun").orNull?.toInt()?.also {
     require(it in 1..9999) { "Preview run must be between 1 and 9999" }
 }
 
+val googleSansRes = layout.buildDirectory.dir("generated/googleSansRes")
+val prepareGoogleSans = tasks.register("prepareGoogleSans") {
+    val target = googleSansRes.map { it.file("font/google_sans.ttf") }
+    inputs.property("revision", "5026800714d07231937d92eb4cceabf06e05d74e")
+    outputs.file(target)
+    doLast {
+        val url = URI("https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/googlesans/GoogleSans%5BGRAD%2Copsz%2Cwght%5D.ttf").toURL()
+        val connection = url.openConnection().apply { connectTimeout = 15000; readTimeout = 30000 }
+        val bytes = connection.getInputStream().use { it.readBytes() }
+        val digest = MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${bytes.size}\u0000".toByteArray(Charsets.UTF_8))
+        check(digest.digest(bytes).joinToString("") { "%02x".format(it) } == "a5e76cc713206f1cfe9a7fc31cc1b6f035034d81") { "Google Sans integrity check failed" }
+        val output = target.get().asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(bytes)
+    }
+}
+tasks.named("preBuild") { dependsOn(prepareGoogleSans) }
+
 android {
+    sourceSets["main"].res.srcDir(googleSansRes)
     namespace = "app.aemu"
     compileSdk = 36
 

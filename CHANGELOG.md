@@ -1,7 +1,8 @@
 ### Changes
 
-- Use version-based release tags and APK names.
-- Fix updater selection when GitHub lists releases out of order.
-- Keep a newest-first download index.
+- Google Sans and simplified Material 3 Expressive navigation.
+- Dedicated Translators tab and one-step install and use.
+- Grouped VM settings, clearer recommendations and translator descriptions.
+- Confirm ROM deletion.
 
-Experimental debug APK. Guest boot compatibility is unverified. Updating requires matching APK signatures.
+Experimental preview; guest boot fixes are not verified.

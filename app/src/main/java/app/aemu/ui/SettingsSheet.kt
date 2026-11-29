@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
@@ -61,7 +63,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import app.aemu.core.CdmaMode
 import app.aemu.core.CpuInfo
 import app.aemu.core.Engine
@@ -130,6 +131,10 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
     var resetConfirm by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var resetMessage by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf(0) }
+    var translatorOpen by remember { mutableStateOf(false) }
+    val settingsScroll = rememberScrollState()
+    LaunchedEffect(category) { settingsScroll.scrollTo(0) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = { if (!resetting) onDismiss() }, sheetState = state) {
         Column(Modifier.navigationBarsPadding()) {
@@ -144,7 +149,16 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 Spacer(Modifier.width(12.dp))
                 Button(enabled = !resetting && wifiOk, onClick = { onSave(s, name) }) { Text(stringResource(R.string.save)) }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("General", "Performance", "Connections", "Controls", "Advanced").forEachIndexed { index, title ->
+                    FilterChip(selected = category == index, enabled = !resetting, onClick = { category = index }, label = { Text(title) })
+                }
+            }
+            if (!wifiOk) Text("Check Wi-Fi in Connections before saving.", color = MaterialTheme.colorScheme.error)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(settingsScroll).padding(horizontal = 20.dp)) {
+            if (category == 0) {
+            Text("CPU translator", style = MaterialTheme.typography.titleLarge)
+            Button(onClick = { translatorOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Translator · " + translatorLabel(s.translatorOverride)) }
             Spacer(Modifier.height(8.dp))
 
             // rename the machine; a blank name keeps the current one (see LibraryModel.updateSettings)
@@ -242,7 +256,10 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
             }
             Spacer(Modifier.height(16.dp))
 
+            }
+            if (category == 1) {
             Text(stringResource(R.string.vs_perf), style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { translatorOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Change CPU translator") }
             Toggle(stringResource(R.string.vs_gpu), stringResource(R.string.vs_gpu_sub), s.gpu) { s = s.copy(gpu = it) }
             if (s.gpu) Toggle(stringResource(R.string.vs_gl_trace), stringResource(R.string.vs_gl_trace_sub), s.glTrace) { s = s.copy(glTrace = it) }
             if (img.api >= 14) Toggle(stringResource(R.string.vs_hwui), stringResource(R.string.vs_hwui_sub), s.hwui) { s = s.copy(hwui = it) }
@@ -255,30 +272,6 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 "32-bit firmware of Android 8+ (Wear OS 9, ...): run it on the arm64 engine through qemu-arm. The universal engine cannot start it (binder protocol 8). With the GPU option on, apps' OpenGL ES drawing goes to the phone's GPU (8.0+). Takes effect on the next start.",
                 s.translate32
             ) { s = s.copy(translate32 = it) }
-            val vmPaths = remember(img.id) { app.aemu.core.VmPaths(ctx, img.id) }
-            val binder64 = remember(img.id) { app.aemu.core.BinderProtocol.wants8(vmPaths) }
-            val effectiveImage = img.copy(settings = s).effective(binder64)
-            Text("Recommended for this VM", style = MaterialTheme.typography.titleSmall)
-            Text(remember(effectiveImage) { app.aemu.core.QemuFallback.recommendation(effectiveImage, vmPaths) },
-                style = MaterialTheme.typography.bodyMedium)
-            val translators = remember(img.id, effectiveImage.engine) {
-                app.aemu.core.QemuFallback.choices(effectiveImage, app.aemu.core.VmPaths(ctx, img.id))
-            }
-            if (translators.size > 1) {
-                var open by remember { mutableStateOf(false) }
-                val current = s.translatorOverride.takeIf { it in translators } ?: "Automatic"
-                Box {
-                    OutlinedButton(onClick = { open = true }) { Text("Architecture translator · $current") }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        (listOf("") + translators).forEach { binary ->
-                            DropdownMenuItem(text = { Text(binary.ifEmpty { "Automatic" }) }, onClick = {
-                                s = s.copy(translatorOverride = binary, native32 = binary.isEmpty() && s.native32)
-                                open = false
-                            })
-                        }
-                    }
-                }
-            }
             val has32 = CpuInfo.hasAArch32
             Toggle(
                 stringResource(R.string.vs_native32),
@@ -333,6 +326,8 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
             StoragePicker(s) { s = it }
             Toggle(stringResource(R.string.vs_lowram), stringResource(R.string.vs_lowram_sub), s.lowRam) { s = s.copy(lowRam = it) }
             MemoryModePicker(MemoryMode.parse(s.memoryMode)) { s = s.copy(memoryMode = it.id) }
+            }
+            if (category == 2) {
             Toggle(stringResource(R.string.vs_proxy), stringResource(R.string.vs_proxy_sub), s.netProxy) { s = s.copy(netProxy = it) }
             Toggle(stringResource(R.string.vs_netdebug), stringResource(R.string.vs_netdebug_sub), s.netDebug) { s = s.copy(netDebug = it) }
             Toggle(stringResource(R.string.vs_vibration), stringResource(R.string.vs_vibration_sub), s.vibration) { s = s.copy(vibration = it) }
@@ -374,6 +369,8 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
             if (s.radio) SimSection(img, s) { s = it }
 
             Spacer(Modifier.height(8.dp))
+            }
+            if (category == 4) {
             Text(stringResource(R.string.vs_device_id), style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 OutlinedTextField(value = s.serial, onValueChange = { v -> s = s.copy(serial = VmSettings.cleanSerial(v)) },
@@ -456,6 +453,8 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
             PartitionImportSection(img, resetting) { resetting = it }
 
             Spacer(Modifier.height(8.dp))
+            }
+            if (category == 3) {
             Text(stringResource(R.string.vs_controls), style = MaterialTheme.typography.titleMedium)
             Toggle(stringResource(R.string.vs_nav), stringResource(R.string.vs_nav_sub), s.showNavBar) { s = s.copy(showNavBar = it) }
             if (img.api >= 11) Toggle("Use Android’s on-screen navigation", "Let the guest draw its navigation buttons or taskbar. Applies after a full restart.", s.guestNavBar) { s = s.copy(guestNavBar = it) }
@@ -466,6 +465,8 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
             Toggle(stringResource(R.string.vs_single), stringResource(R.string.vs_single_sub), s.mtMode == 4) { s = s.copy(mtMode = if (it) 4 else 0) }
 
             Spacer(Modifier.height(16.dp))
+            }
+            if (category == 4) {
             VmExportSection(img, s, resetting) { resetting = it }
             VmImportSection(img, resetting, { resetting = it }) { s = it }
             VmFilesSection(img, resetting)
@@ -473,10 +474,12 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 Text(stringResource(R.string.vm_reset_data), color = MaterialTheme.colorScheme.error)
             }
             resetMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             Spacer(Modifier.height(16.dp))
             }
         }
     }
+    if (translatorOpen) TranslatorPickerDialog(img, s, { translatorOpen = false }) { selected -> s = selected; translatorOpen = false }
     if (resetConfirm) AlertDialog(
         onDismissRequest = { resetConfirm = false },
         title = { Text(stringResource(R.string.vm_reset_data)) },

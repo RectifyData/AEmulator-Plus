@@ -119,6 +119,7 @@ fun MachineCard(
     modifier: Modifier = Modifier,
     onStart: () -> Unit,
     onSettings: () -> Unit,
+    onTranslator: () -> Unit = onSettings,
     onRename: () -> Unit,
     onNewMachine: () -> Unit,
     onReset: () -> Unit,
@@ -187,6 +188,8 @@ fun MachineCard(
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             )
+            FilledTonalButton(onClick = onTranslator, modifier = Modifier.fillMaxWidth()) { Text("Translator", maxLines = 1) }
+            Text(translatorLabel(img.settings.translatorOverride), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (baseName != null) Text(stringResource(R.string.container_of, baseName), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
