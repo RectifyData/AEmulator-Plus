@@ -41,7 +41,7 @@ object RomShelf {
     }
 
     @Synchronized
-    fun move(ctx: Context, file: File, tree: Uri?) {
+    fun move(ctx: Context, file: File, tree: Uri?): Uri {
         check(file.isFile) { "The source ROM is no longer available." }
         val resolver = ctx.contentResolver
         val media = tree == null && Build.VERSION.SDK_INT >= 29
@@ -58,10 +58,13 @@ object RomShelf {
             })
             else -> {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AEmulator")
-                dir.mkdirs()
+                check(dir.isDirectory || dir.mkdirs()) { "Cannot create Downloads/AEmulator. Check storage access." }
                 var candidate = File(dir, file.name)
                 var index = 1
-                while (!candidate.createNewFile()) candidate = File(dir, "${index++}-${file.name}")
+                while (!candidate.createNewFile()) {
+                    check(index <= 10000) { "Too many matching filenames. Choose another folder." }
+                    candidate = File(dir, "${index++}-${file.name}")
+                }
                 Uri.fromFile(candidate)
             }
         } ?: error("Could not create the destination file.")
@@ -84,6 +87,8 @@ object RomShelf {
             }
             throw e
         }
-        check(file.delete()) { "Saved a copy, but could not remove the original." }
+        // The destination is verified and indexed even if the original cannot be removed.
+        file.delete()
+        return dest
     }
 }

@@ -182,6 +182,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleView(i: Intent?) {
         if (i?.action == RomImportService.OPEN_IMPORT) homePage = "library"
+        i?.getStringExtra("import_shelf_uri")?.let { raw ->
+            i.removeExtra("import_shelf_uri")
+            val uri = android.net.Uri.parse(raw)
+            if (app.aemu.catalog.RomShelf.entries(this).any { it.second == uri }) {
+                homePage = "library"; model.import(uri)
+            }
+        }
         if (i?.getBooleanExtra("show_downloads", false) == true) {
             homePage = "downloads"
             i.removeExtra("show_downloads")
@@ -189,6 +196,7 @@ class MainActivity : ComponentActivity() {
         if (i?.action == Intent.ACTION_VIEW || i?.hasExtra(EXTRA_IMPORT) == true) homePage = "library"
         if (i?.action == Intent.ACTION_VIEW) {
             val u = i.data
+            i.action = null
             if (u != null) {
                 model.import(u)
             } else {

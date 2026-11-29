@@ -7,6 +7,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -79,12 +81,31 @@ private fun CatalogScreen(onBack: () -> Unit) {
     // screen; a web page opens in the browser.
     val status by RomDownloadService.status.collectAsState()
     var dialogHidden by rememberSaveable { mutableStateOf(false) }
-    val startDownload: (String) -> Unit = start@{ url ->
+    var downloadResult by remember { mutableStateOf<DownloadStatus.Finished?>(null) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    var lastUrl by rememberSaveable { mutableStateOf("") }
+    var locationRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    val shelfPrefs = remember { RomShelf.preferences(ctx) }
+    val beginDownload: (String) -> Unit = start@{ url ->
+        lastUrl = url
         if (!RomDownloadService.start(ctx, url)) {
             android.widget.Toast.makeText(ctx, R.string.rom_dl_busy, android.widget.Toast.LENGTH_SHORT).show()
             return@start
         }
         dialogHidden = false
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                shelfPrefs.edit().putString("tree", tree.toString()).putBoolean("location_confirmed", true).apply()
+                locationRequest?.let(beginDownload); locationRequest = null
+            } catch (e: SecurityException) { downloadError = "Folder access denied. Choose another folder or app storage." }
+        }
+    }
+    val startDownload: (String) -> Unit = { address ->
+        if (!shelfPrefs.getBoolean("location_confirmed", false) && !shelfPrefs.contains("tree")) locationRequest = address
+        else beginDownload(address)
     }
     // while this screen is visible the service reports to it; otherwise it announces the result with a notification
     val life = LocalLifecycleOwner.current
@@ -100,17 +121,13 @@ private fun CatalogScreen(onBack: () -> Unit) {
     LaunchedEffect(status) {
         when (val s = status) {
             is DownloadStatus.Finished -> {
+                downloadResult = s
                 RomDownloadService.consume()
-                ctx.startActivity(Intent(ctx, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra("show_downloads", true))
-                onBack()
             }
             is DownloadStatus.OpenInBrowser -> { RomDownloadService.consume(); openBrowser(ctx, s.url) }
             is DownloadStatus.Failed -> {
                 RomDownloadService.consume()
-                android.widget.Toast.makeText(ctx, ctx.getString(R.string.catalog_download_failed, s.message),
-                    android.widget.Toast.LENGTH_LONG).show()
+                downloadError = s.message
             }
             else -> {}
         }
@@ -262,6 +279,25 @@ private fun CatalogScreen(onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { RomDownloadService.cancel() }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    locationRequest?.let { address -> AlertDialog(onDismissRequest = { locationRequest = null }, title = { Text("Where should ROMs be saved?") },
+        text = { Text("Choose once. Change this later in ROMs → Storage.") },
+        confirmButton = { TextButton(onClick = { folderPicker.launch(null) }) { Text("Choose folder") } },
+        dismissButton = { TextButton(onClick = {
+            shelfPrefs.edit().remove("tree").putBoolean("location_confirmed", true).apply()
+            locationRequest = null; beginDownload(address)
+        }) { Text("App storage") } }) }
+    downloadResult?.let { result -> AlertDialog(onDismissRequest = { downloadResult = null }, title = { Text("ROM downloaded") },
+        text = { Text(result.name + if (result.storageFallback) "\nSaved in app storage because the chosen folder was unavailable." else "") },
+        confirmButton = { Button(onClick = {
+            downloadResult = null
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("import_shelf_uri", result.uri.toString()))
+            onBack()
+        }) { Text("Import now") } }, dismissButton = { TextButton(onClick = { downloadResult = null }) { Text("Later") } }) }
+    downloadError?.let { message -> AlertDialog(onDismissRequest = { downloadError = null }, title = { Text("Download could not continue") },
+        text = { Text(message + "\nCheck the link, internet connection, folder permissions and free storage.") },
+        confirmButton = { TextButton(enabled = lastUrl.isNotBlank(), onClick = { downloadError = null; startDownload(lastUrl) }) { Text("Retry") } },
+        dismissButton = { TextButton(onClick = { downloadError = null }) { Text("Close") } }) }
     if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text(if (editIndex < 0) "Add personal ROM" else "Edit personal ROM") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it.take(150) }, label = { Text("ROM name") }, singleLine = true)

@@ -20,6 +20,7 @@ class RomImportService : Service() {
         if (worker?.isActive == true) return START_NOT_STICKY
         val uris = intent?.getParcelableArrayListExtra<Uri>("sources").orEmpty()
         if (uris.isEmpty()) {
+            model.importFailed(IllegalArgumentException("No ROM files selected"))
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -43,14 +44,19 @@ class RomImportService : Service() {
                     if (state.active && (now - last >= 600 || choice != awaiting)) {
                         last = now
                         awaiting = choice
-                        manager.notify(PROGRESS, notification(state, false))
+                        runCatching { manager.notify(PROGRESS, notification(state, false)) }
                     }
                 }
             }
             try {
                 val result = withContext(Dispatchers.IO) { model.performImport(uris, temporary) }
                 model.finishImport(result)
-                manager.notify(RESULT, notification(result, true))
+                runCatching { manager.notify(RESULT, notification(result, true)) }
+            } catch (e: CancellationException) {
+                model.importFailed(e); throw e
+            } catch (e: Exception) {
+                model.importFailed(e)
+                runCatching { manager.notify(RESULT, notification(model.import.value, true)) }
             } finally {
                 monitor.cancel()
                 stopForeground(STOP_FOREGROUND_REMOVE)

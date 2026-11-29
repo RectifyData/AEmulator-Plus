@@ -47,7 +47,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: Li
                 withContext(Dispatchers.IO) { operation() }
                 message = success
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.localizedMessage ?: "Operation failed" }
+            catch (e: Exception) { message = (e.localizedMessage ?: "Operation failed") + ". Check storage permissions and free space, then retry." }
             finally { busy = false; revision++ }
         }
     }
@@ -56,7 +56,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: Li
         if (tree != null) try {
             ctx.contentResolver.takePersistableUriPermission(tree,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            prefs.edit().putString("tree", tree.toString()).apply()
+            prefs.edit().putString("tree", tree.toString()).putBoolean("location_confirmed", true).apply()
             revision++
         } catch (e: SecurityException) { message = e.localizedMessage.orEmpty() }
     }
@@ -105,7 +105,7 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, images: Li
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(path, style = MaterialTheme.typography.titleMedium)
                             Button(onClick = { picker.launch(null) }) { Text("Choose folder") }
-                            TextButton(onClick = { prefs.edit().remove("tree").apply(); revision++ }) { Text("Use app storage") }
+                            TextButton(onClick = { prefs.edit().remove("tree").putBoolean("location_confirmed", true).apply(); revision++ }) { Text("Use app storage") }
                             FilledTonalButton(onClick = { navigate("move") }) { Text("Move existing ROMs to Downloads") }
                         }
                     }

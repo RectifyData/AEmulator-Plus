@@ -39,7 +39,7 @@ sealed interface DownloadStatus {
     /** [name] is empty while the link is still being checked. */
     data class Running(val name: String = "", val done: Long = 0L, val total: Long = -1L, val speed: Long = 0L) : DownloadStatus
     /** The file is in the downloads folder, ready for the importer. */
-    data class Finished(val file: File) : DownloadStatus
+    data class Finished(val name: String, val uri: Uri, val storageFallback: Boolean = false) : DownloadStatus
     /** The link is a web page, not a file: open it in the browser. */
     data class OpenInBrowser(val url: String) : DownloadStatus
     data class Failed(val message: String) : DownloadStatus
@@ -114,11 +114,11 @@ class RomDownloadService : Service() {
                     is RomDownloader.Outcome.Saved -> {
                         // The chosen folder can be gone (revoked grant, removed SD card). The download itself succeeded,
                         // so on failure the ROM simply stays in app storage instead of being reported as failed.
-                        RomShelf.preferences(ctx).getString("tree", null)?.let { tree ->
-                            runCatching { RomShelf.move(ctx, outcome.file, Uri.parse(tree)) }
-                        }
-                        if (uiVisible) _status.value = DownloadStatus.Finished(outcome.file)
-                        else { _status.value = DownloadStatus.Idle; announceDone(ctx, outcome.file) }
+                        val tree = RomShelf.preferences(ctx).getString("tree", null)
+                        val moved = tree?.let { runCatching { RomShelf.move(ctx, outcome.file, Uri.parse(it)) }.getOrNull() }
+                        val result = DownloadStatus.Finished(outcome.file.name, moved ?: Uri.fromFile(outcome.file), tree != null && moved == null)
+                        if (uiVisible) _status.value = result
+                        else { _status.value = DownloadStatus.Idle; announceDone(ctx, result) }
                     }
                 }
             } catch (e: CancellationException) {
@@ -222,14 +222,18 @@ class RomDownloadService : Service() {
             runCatching { ctx.getSystemService(NotificationManager::class.java).notify(ID_DONE, n) }
         }
 
-        private fun announceDone(ctx: Context, file: File) {
+        private fun announceDone(ctx: Context, result: DownloadStatus.Finished) {
             ensureChannels(ctx)
             val import = PendingIntent.getActivity(ctx, 2,
                 Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("show_downloads", true), mutable())
+            val direct = PendingIntent.getActivity(ctx, 5,
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra("import_shelf_uri", result.uri.toString()), mutable())
             post(ctx, Notification.Builder(ctx, CH_DONE).setSmallIcon(R.drawable.ic_stat_vm)
                 .setContentTitle(ctx.getString(R.string.rom_dl_done))
-                .setContentText(ctx.getString(R.string.rom_dl_done_text, file.name))
-                .setContentIntent(import).setAutoCancel(true).build())
+                .setContentText(result.name + if (result.storageFallback) " · saved in app storage" else "")
+                .setContentIntent(import).addAction(Notification.Action.Builder(null, "Import now", direct).build())
+                .setAutoCancel(true).build())
         }
 
         private fun announcePage(ctx: Context, url: String) {

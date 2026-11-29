@@ -185,7 +185,7 @@ class LibraryModel private constructor(app: Application) : AndroidViewModel(app)
             refresh()
         }
     }
-    fun dismissImport() { _import.value = ImportState() }
+    fun dismissImport() { if (!_import.value.active) _import.value = ImportState() }
 
     fun delete(img: GuestImage) {
         viewModelScope.launch(Dispatchers.IO) {
