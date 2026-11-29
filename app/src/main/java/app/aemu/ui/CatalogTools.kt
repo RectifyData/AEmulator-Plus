@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import app.aemu.core.TranslatorPackages
 import app.aemu.catalog.RomShelf
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -77,19 +78,34 @@ internal class CatalogTools(private val activity: RomCatalogActivity) {
     }
 
     private fun engines() {
-        val binaries = File(activity.applicationInfo.nativeLibraryDir).listFiles().orEmpty()
-            .filter { it.name.startsWith("libqemu_") && it.name.endsWith(".so") }.sortedBy { it.name }
-        val rows = binaries.map {
-            val guest = when {
-                "x86_64" in it.name -> "x86-64"
-                "i386" in it.name -> "x86 (32-bit)"
-                else -> "ARM"
-            }
-            "$guest  ·  ${it.name.removePrefix("libqemu_").removeSuffix(".so")}"
+        val column = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
-        AlertDialog.Builder(activity).setTitle("Installed QEMU engines")
-            .setMessage(rows.joinToString("\n").ifEmpty { "No extracted QEMU engines found." } + "\n\nTo switch, open a ROM’s settings and choose Architecture translator. Choices depend on its architecture and engine.")
-            .setPositiveButton(android.R.string.ok, null).show()
+        for (pkg in TranslatorPackages.catalog) {
+            val row = android.widget.Button(activity)
+            fun refresh() {
+                val installed = TranslatorPackages.file(activity, pkg).canExecute()
+                row.text = if (installed) "${pkg.title} · Installed" else "Install ${pkg.title}"
+                row.isEnabled = !installed
+            }
+            refresh()
+            row.setOnClickListener {
+                row.isEnabled = false
+                row.text = "Installing ${pkg.title}…"
+                activity.lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { TranslatorPackages.install(activity, pkg) }
+                        toast("Installed. Select this translator in the VM’s settings.")
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { toast(e.localizedMessage ?: "Installation failed") }
+                    finally { refresh() }
+                }
+            }
+            column.addView(row)
+        }
+        AlertDialog.Builder(activity).setTitle("Architecture translator catalog")
+            .setMessage("Optional builds for 32-bit ARM guests using the universal engine. Each VM keeps its own selection.")
+            .setView(column).setPositiveButton(android.R.string.ok, null).show()
     }
 
     private fun report() {

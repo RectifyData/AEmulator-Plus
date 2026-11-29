@@ -29,7 +29,10 @@ class VmPaths(val ctx: Context, val id: String) {
     fun socket(name: String) = File(root, "dev/socket/$name")
     fun log(name: String) = File(bin, "$name.log")
 
-    fun nativeBin(name: String): File = File(ctx.applicationInfo.nativeLibraryDir, name)
+    fun nativeBin(name: String): File {
+        val pkg = TranslatorPackages.catalog.firstOrNull { it.id == name }
+        return if (pkg != null) TranslatorPackages.file(ctx, pkg) else File(ctx.applicationInfo.nativeLibraryDir, name)
+    }
 }
 
 object ImageStore {
