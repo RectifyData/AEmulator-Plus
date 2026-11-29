@@ -211,7 +211,10 @@ object RomDownloader {
                         val total = conn.contentLengthLong
                         onFile(name, total)
                         val dir = downloadsDir(ctx)
-                        target = File(dir, name)
+                        val destination = generateSequence(0) { it + 1 }
+                            .map { File(dir, if (it == 0) name else "$it-$name") }
+                            .first { !it.exists() }
+                        target = destination
                         part = File(dir, "$name.part")
                         var written = 0L
                         val ranges = conn.getHeaderField("Accept-Ranges")?.contains("bytes", true) == true
@@ -220,7 +223,7 @@ object RomDownloader {
                             conns.remove(conn); conn.disconnect()
                             try {
                                 downloadParallel(url, part, total, conns, onProgress)
-                                target.delete()
+                                // Preserve previously downloaded ROMs.
                                 if (!part.renameTo(target)) throw IOException("Cannot save ${target.name}")
                                 onProgress(total, total)
                                 return@coroutineScope Outcome.Saved(target)
@@ -249,7 +252,7 @@ object RomDownloader {
                             throw e
                         } finally { conns.remove(conn); conn.disconnect() }
                         if (total >= 0 && written != total) throw IOException("Download incomplete ($written of $total bytes)")
-                        target.delete()
+                        // Preserve previously downloaded ROMs.
                         if (!part.renameTo(target)) throw IOException("Cannot save ${target.name}")
                         onProgress(written, if (total >= 0) total else written)
                         return@coroutineScope Outcome.Saved(target)
@@ -270,6 +273,6 @@ object RomDownloader {
     /** Removes downloads left over from earlier sessions (a failed import keeps its file for a day). */
     fun purgeStale(ctx: Context, maxAgeMs: Long = 24L * 3600_000L) {
         val now = System.currentTimeMillis()
-        downloadsDir(ctx).listFiles()?.forEach { if (now - it.lastModified() > maxAgeMs) it.delete() }
+        downloadsDir(ctx).listFiles()?.forEach { if (it.name.endsWith(".part") && now - it.lastModified() > maxAgeMs) it.delete() }
     }
 }

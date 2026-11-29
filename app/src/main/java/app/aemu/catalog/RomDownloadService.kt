@@ -111,9 +111,13 @@ class RomDownloadService : Service() {
                     is RomDownloader.Outcome.Page ->
                         if (uiVisible) _status.value = DownloadStatus.OpenInBrowser(url)
                         else { _status.value = DownloadStatus.Idle; announcePage(ctx, url) }
-                    is RomDownloader.Outcome.Saved ->
+                    is RomDownloader.Outcome.Saved -> {
+                        RomShelf.preferences(ctx).getString("tree", null)?.let {
+                            RomShelf.move(ctx, outcome.file, Uri.parse(it))
+                        }
                         if (uiVisible) _status.value = DownloadStatus.Finished(outcome.file)
                         else { _status.value = DownloadStatus.Idle; announceDone(ctx, outcome.file) }
+                    }
                 }
             } catch (e: CancellationException) {
                 _status.value = DownloadStatus.Idle
@@ -219,10 +223,7 @@ class RomDownloadService : Service() {
         private fun announceDone(ctx: Context, file: File) {
             ensureChannels(ctx)
             val import = PendingIntent.getActivity(ctx, 2,
-                Intent(ctx, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(EXTRA_IMPORT, file.absolutePath)
-                    .putExtra(EXTRA_IMPORT_DELETE, true), mutable())
+                Intent(ctx, RomCatalogActivity::class.java).putExtra("show_downloads", true), mutable())
             post(ctx, Notification.Builder(ctx, CH_DONE).setSmallIcon(R.drawable.ic_stat_vm)
                 .setContentTitle(ctx.getString(R.string.rom_dl_done))
                 .setContentText(ctx.getString(R.string.rom_dl_done_text, file.name))

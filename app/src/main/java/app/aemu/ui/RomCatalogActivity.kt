@@ -43,13 +43,15 @@ class RomCatalogActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { AemuTheme { CatalogScreen(::finish) } }
+        val tools = CatalogTools(this)
+        setContent { AemuTheme { CatalogScreen(::finish, tools) } }
+        if (savedInstanceState == null && intent.getBooleanExtra("show_downloads", false)) tools.downloads()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogScreen(onBack: () -> Unit) {
+private fun CatalogScreen(onBack: () -> Unit, tools: CatalogTools) {
     val ctx = LocalContext.current
     // The catalog source is fixed: it cannot be changed or seen in the UI.
     val source = CatalogUrls.DEFAULT
@@ -89,11 +91,7 @@ private fun CatalogScreen(onBack: () -> Unit) {
         when (val s = status) {
             is DownloadStatus.Finished -> {
                 RomDownloadService.consume()
-                ctx.startActivity(Intent(ctx, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(EXTRA_IMPORT, s.file.absolutePath)
-                    .putExtra(EXTRA_IMPORT_DELETE, true))
-                (ctx as? android.app.Activity)?.finish()
+                tools.downloads()
             }
             is DownloadStatus.OpenInBrowser -> { RomDownloadService.consume(); openBrowser(ctx, s.url) }
             is DownloadStatus.Failed -> {
@@ -122,7 +120,7 @@ private fun CatalogScreen(onBack: () -> Unit) {
         catch (e: Exception) { error = e.userMessage(ctx) }
         finally { loading = false }
     }
-    Scaffold(topBar = {
+    Scaffold(floatingActionButton = { ExtendedFloatingActionButton(onClick = tools::menu) { Text("ROM tools") } }, topBar = {
         TopAppBar(title = { Text(sub?.name ?: section?.name?.ifEmpty { stringResource(R.string.catalog_roms) }
             ?: stringResource(R.string.catalog_title)) }, navigationIcon = {
             IconButton(onClick = { if (selectedSection >= 0) goUp() else onBack() }) {
