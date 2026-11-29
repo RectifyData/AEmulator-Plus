@@ -2477,6 +2477,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
 
     /** A 2.x guest linker could not map its first library (stock qemu holds 0x40000000): reboot with the patched translator. */
     private fun fallbackToPatchedQemu(service: String) {
+        if (settings.translatorOverride in QemuFallback.choices(img, paths)) return
         if (!qemuFallbackStarted.compareAndSet(false, true)) return
         if (!paths.nativeBin(engine.qemuXperiaPlay).canExecute()) { log("$service: ${engine.qemuXperiaPlay} is not available"); return }
         if (!QemuFallback.enable(paths)) { log("$service: cannot remember the translator choice"); return }
@@ -3498,6 +3499,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                         }
                         // app_process leaves with 0 when ZygoteInit.main ended in an uncaught Java exception (AndroidRuntime::start
                         // returns normally after it), so "code 0" here means "see the zygote log", not "a clean exit"
+                        if (QemuFallback.choices(img, paths).size > 1) log("To retry with another translator, stop the VM, open its settings, choose Architecture translator, save, then start again.")
                         if (code == 0) log("zygote: exit code 0 is how app_process ends after an uncaught exception in ZygoteInit; the cause is in the guest log (zygote.log), e.g. NoClassDefFoundError = a jar missing from BOOTCLASSPATH")
                         // 2.x with "Phone GPU" off: the firmware's software renderer (pixelflinger, libGLES_android.so) crashes
                         // under qemu inside SurfaceFlinger, which lives in system_server, so zygote dies with 137 on every boot

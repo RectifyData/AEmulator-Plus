@@ -15,6 +15,15 @@ object QemuFallback {
 
     private fun marker(paths: VmPaths) = File(paths.dir, MARKER)
 
+    fun choices(img: GuestImage, paths: VmPaths): List<String> {
+        if (img.arch != GuestArch.ARM || img.engine == Engine.N64) return emptyList()
+        val engine = img.engine
+        val names = mutableListOf(engine.qemu, engine.qemuXperiaPlay)
+        if (engine == Engine.KK && img.api in 1..2) names += LegacyFirmware.API1_TRANSLATOR
+        if (engine == Engine.KK && LegacyFirmware.isPreRelease(img.release)) names += LegacyFirmware.PRE_RELEASE_TRANSLATOR
+        return names.distinct().filter { paths.nativeBin(it).canExecute() }
+    }
+
     fun enabled(paths: VmPaths): Boolean = marker(paths).exists()
 
     fun enable(paths: VmPaths): Boolean = runCatching { marker(paths).writeText("1"); true }.getOrDefault(false)

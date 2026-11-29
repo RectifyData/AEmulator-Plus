@@ -88,7 +88,7 @@ internal class CatalogTools(private val activity: RomCatalogActivity) {
             "$guest  ·  ${it.name.removePrefix("libqemu_").removeSuffix(".so")}"
         }
         AlertDialog.Builder(activity).setTitle("Installed QEMU engines")
-            .setMessage(rows.joinToString("\n").ifEmpty { "No extracted QEMU engines found." })
+            .setMessage(rows.joinToString("\n").ifEmpty { "No extracted QEMU engines found." } + "\n\nTo switch, open a ROM’s settings and choose Architecture translator. Choices depend on its architecture and engine.")
             .setPositiveButton(android.R.string.ok, null).show()
     }
 

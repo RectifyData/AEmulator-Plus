@@ -104,6 +104,7 @@ data class VmSettings(
     val radio: Boolean = true,
     /** hardware 32-bit (AArch32 EL0) bypass without translator on supported CPUs */
     val native32: Boolean = false,
+    val translatorOverride: String = "",
     /**
      * A 32-bit-only firmware of Android 8.0+ (armeabi-v7a, e.g. Wear OS 9) runs on the native arm64 engine with qemu-arm
      * translating its programs. The universal engine's binder daemon speaks binder protocol 7, but 8.0+ userspace
@@ -224,6 +225,7 @@ data class VmSettings(
         .put("trackball", trackball).put("trackballDpad", trackballDpad)
         .put("trackballStepDp", trackballStepDp.coerceIn(4, 48))
         .put("mouseKeyboard", mouseKeyboard).put("keypad", keypad).put("spen", spen).put("xperiaPlay", xperiaPlay)
+        .put("translatorOverride", translatorOverride)
         .put("keepScreenOn", keepScreenOn).put("showLed", showLed).put("native32", native32).put("translate32", translate32).put("mtMode", mtMode).put("legacyEngine", legacyEngine)
         .put("vibration", vibration)
         .put("hostBattery", hostBattery)
@@ -423,6 +425,7 @@ data class VmSettings(
                 storageType = StorageType.parse(o.optString("storageType", ""))?.id ?: "",
                 ramType = RamType.parse(o.optString("ramType", ""))?.id ?: "",
                 radio = o.optBoolean("radio", true),
+                translatorOverride = o.optString("translatorOverride", ""),
                 native32 = o.optBoolean("native32", false),
                 translate32 = o.optBoolean("translate32", true),
                 imei = o.optString("imei", ""),

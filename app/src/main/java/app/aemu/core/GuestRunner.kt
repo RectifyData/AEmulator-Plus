@@ -47,8 +47,11 @@ class GuestRunner(
     /** instruction set of the guest's programs: picks the translator, the preload set and whether DHD_NO_SMC may be sent */
     val arch: GuestArch get() = img.arch
     val kernel: Kernel64 get() = Kernel64.forApi(img.api)
+    private val manualTranslator by lazy {
+        img.settings.translatorOverride.takeIf { it.isNotEmpty() && it in QemuFallback.choices(img, paths) }
+    }
     val qemu: File get() = paths.nativeBin(
-        if (engine == Engine.N64) kernel.runner
+        manualTranslator ?: if (engine == Engine.N64) kernel.runner
         // x86-32: one translator (libqemu_kk_i386.so); the 2.x mmap-base fallback is an ARM linker workaround, it has no x86 build
         else if (arch != GuestArch.ARM) arch.translator(engine)
         // pre-1.0 images only: the translator with read-implies-exec (see LegacyFirmware.PRE_RELEASE_TRANSLATOR)

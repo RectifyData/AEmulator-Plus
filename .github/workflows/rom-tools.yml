@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - '.github/workflows/rom-tools.yml'
+      - 'app/src/**'
   workflow_dispatch:
 permissions:
   contents: write

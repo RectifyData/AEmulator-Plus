@@ -255,12 +255,31 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 "32-bit firmware of Android 8+ (Wear OS 9, ...): run it on the arm64 engine through qemu-arm. The universal engine cannot start it (binder protocol 8). With the GPU option on, apps' OpenGL ES drawing goes to the phone's GPU (8.0+). Takes effect on the next start.",
                 s.translate32
             ) { s = s.copy(translate32 = it) }
+            val effectiveImage = img.copy(settings = s).effective()
+            val translators = remember(img.id, effectiveImage.engine) {
+                app.aemu.core.QemuFallback.choices(effectiveImage, app.aemu.core.VmPaths(ctx, img.id))
+            }
+            if (translators.size > 1) {
+                var open by remember { mutableStateOf(false) }
+                val current = s.translatorOverride.takeIf { it in translators } ?: "Automatic"
+                Box {
+                    OutlinedButton(onClick = { open = true }) { Text("Architecture translator · $current") }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        (listOf("") + translators).forEach { binary ->
+                            DropdownMenuItem(text = { Text(binary.ifEmpty { "Automatic" }) }, onClick = {
+                                s = s.copy(translatorOverride = binary, native32 = binary.isEmpty() && s.native32)
+                                open = false
+                            })
+                        }
+                    }
+                }
+            }
             val has32 = CpuInfo.hasAArch32
             Toggle(
                 stringResource(R.string.vs_native32),
                 if (has32) stringResource(R.string.vs_native32_sub) else stringResource(R.string.vs_native32_unsupported),
                 s.native32 && has32
-            ) { if (has32) s = s.copy(native32 = it) }
+            ) { if (has32) s = s.copy(native32 = it, translatorOverride = if (it) "" else s.translatorOverride) }
             Toggle(stringResource(R.string.vs_thermal), stringResource(R.string.vs_thermal_sub), s.thermalPassthrough) { s = s.copy(thermalPassthrough = it) }
             // the custom box stays open while it is edited, even when the typed amount equals one of the presets
             var ramCustom by remember { mutableStateOf(s.ramMb > 0 && s.ramMb !in RamChoice.PRESETS_MB) }
