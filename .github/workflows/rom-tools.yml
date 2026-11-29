@@ -4,6 +4,11 @@ on:
     paths:
       - '.github/workflows/rom-tools.yml'
       - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: write
@@ -23,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if ! bash gradlew :app:assembleDebug :app:testDebugUnitTest --tests app.aemu.importer.BootPartitionSourceTest 2>&1 | tee build.log; then
+          if ! bash gradlew -PpreviewRun="$GITHUB_RUN_NUMBER" :app:assembleDebug :app:testDebugUnitTest --tests app.aemu.importer.BootPartitionSourceTest --tests app.aemu.importer.tools.LgKdzEncryptedTest --tests app.aemu.update.UpdateAssetPolicyTest 2>&1 | tee build.log; then
             python3 - <<'PYTHON'
           from pathlib import Path
           lines = Path("build.log").read_text().splitlines()
@@ -35,15 +40,26 @@ jobs:
           PYTHON
             exit 1
           fi
+      - name: Name preview APK from build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/debug/output-metadata.json"))["elements"][0]["versionName"])')
+          APK="AEmulator-Plus-${VERSION}-app.aemu.plus.apk"
+          cp app/build/outputs/apk/debug/*.apk "$APK"
+          echo "PREVIEW_APK=$APK" >> "$GITHUB_ENV"
+          sha256sum "$APK" > "$APK.sha256"
       - name: Keep preview APK as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: AEmulator-Plus-ROM-tools
-          path: app/build/outputs/apk/debug/*.apk
-      - name: Publish preview release (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+          path: |
+            ${{ env.PREVIEW_APK }}
+            ${{ env.PREVIEW_APK }}.sha256
+          if-no-files-found: error
+      - name: Publish successful main preview
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/*.apk AEmulator-Plus-ROM-tools.apk
-          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Background ROM imports, VM boot notifications, ten installable ARM32 CPU translator builds, Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview."
+          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" "$PREVIEW_APK" "$PREVIEW_APK.sha256" --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Background ROM imports, VM boot notifications, ten installable ARM32 CPU translator builds, Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview. In-place installation requires matching signing certificates. Guest boot compatibility has not been verified."

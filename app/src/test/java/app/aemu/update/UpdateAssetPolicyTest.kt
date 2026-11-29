@@ -19,6 +19,13 @@ class UpdateAssetPolicyTest {
         assertFalse(UpdateAssetPolicy.matches(plus, "app.aemu.clone"))
         assertFalse(UpdateAssetPolicy.matches(plus, "other.app"))
     }
+    @Test fun previewVersionsComeFromTheVersionedAsset() {
+        assertEquals("0.0.0.3.17.16", UpdateAssetPolicy.releaseVersion("rom-tools-preview-16", "AEmulator-Plus-0.0.0.3.17.16-app.aemu.plus.apk"))
+        assertNull(UpdateAssetPolicy.releaseVersion("rom-tools-preview-12", "AEmulator-Plus-ROM-tools.apk"))
+        assertNull(UpdateAssetPolicy.releaseVersion("rom-tools-preview-17", "AEmulator-Plus-0.0.0.3.17.16-app.aemu.plus.apk"))
+        assertEquals("0.0.0.3.18", UpdateAssetPolicy.releaseVersion("v0.0.0.3.18", plus))
+        assertNull(UpdateAssetPolicy.releaseVersion("../../invalid", plus))
+    }
     @Test fun matchingIsCaseInsensitiveButRequiresExactPackageSuffix() {
         assertTrue(UpdateAssetPolicy.matches(plus.uppercase(), "app.aemu.plus"))
         assertFalse(UpdateAssetPolicy.matches("$plus.zip", "app.aemu.plus"))

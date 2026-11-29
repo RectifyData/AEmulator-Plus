@@ -48,6 +48,10 @@ val packEngines = tasks.register("packEngines") {
 }
 tasks.named("preBuild") { dependsOn(packEngines) }
 
+val previewRun = providers.gradleProperty("previewRun").orNull?.toInt()?.also {
+    require(it in 1..9999) { "Preview run must be between 1 and 9999" }
+}
+
 android {
     namespace = "app.aemu"
     compileSdk = 36
@@ -58,8 +62,8 @@ android {
         // 28: гостевые бинарники запускаются из каталога данных приложения (W^X для targetSdk>=29)
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 317
-        versionName = "0.0.0.3.17" // <AEmulator base>.<Plus release>
+        versionCode = previewRun?.let { 317 * 10000 + it } ?: 317
+        versionName = "0.0.0.3.17" + (previewRun?.let { ".$it" } ?: "") // <AEmulator base>.<Plus release>
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
