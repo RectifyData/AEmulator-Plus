@@ -42,6 +42,8 @@ object TranslatorPackages {
         if (dest.isFile && dest.canExecute()) return
         val dir = requireNotNull(dest.parentFile)
         check(dir.isDirectory || dir.mkdirs()) { "Cannot open translator storage" }
+        // @Synchronized: no other install is running, so any install-*.tmp is left over from a killed process
+        dir.listFiles { f -> f.name.startsWith("install-") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
         val temp = File.createTempFile("install-", ".tmp", dir)
         val url = "https://raw.githubusercontent.com/somerandomusernam2/AEmulator-Plus/${pkg.revision}/app/src/main/jniLibs/arm64-v8a/${pkg.binary}"
         val conn = URL(url).openConnection() as HttpsURLConnection

@@ -21,6 +21,25 @@ object RomShelf {
         return (local(ctx).map { it.name to Uri.fromFile(it) } + saved).sortedBy { it.first.lowercase() }
     }
 
+    private fun exists(ctx: Context, uri: Uri): Boolean =
+        if (uri.scheme == "file") File(uri.path.orEmpty()).isFile
+        else runCatching { ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+
+    /** Deletes a ROM listed by [entries] and forgets it. An entry whose file is already gone is simply dropped. */
+    @Synchronized
+    fun delete(ctx: Context, uri: Uri) {
+        val resolver = ctx.contentResolver
+        val deleted = runCatching {
+            when {
+                uri.scheme == "file" -> File(checkNotNull(uri.path)).delete()
+                DocumentsContract.isDocumentUri(ctx, uri) -> DocumentsContract.deleteDocument(resolver, uri)
+                else -> resolver.delete(uri, null, null) > 0
+            }
+        }.getOrDefault(false)
+        check(deleted || !exists(ctx, uri)) { "Could not delete the ROM." }
+        preferences(ctx).edit().remove("rom:$uri").commit()
+    }
+
     @Synchronized
     fun move(ctx: Context, file: File, tree: Uri?) {
         check(file.isFile) { "The source ROM is no longer available." }
