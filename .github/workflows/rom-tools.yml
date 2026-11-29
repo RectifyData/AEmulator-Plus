@@ -16,10 +16,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash gradlew :app:assembleDebug --stacktrace
+      - run: bash gradlew :app:testDebugUnitTest --tests app.aemu.importer.BootPartitionSourceTest :app:assembleDebug --stacktrace
       - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/*.apk AEmulator-Plus-ROM-tools.apk
-          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Debug-signed Android preview with a ROM library, configurable storage, QEMU engine catalog and shareable compatibility reports. Device testing pending."
+          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview."

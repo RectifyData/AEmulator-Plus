@@ -133,6 +133,13 @@ const val EXTRA_IMPORT = "import"
 const val EXTRA_IMPORT_DELETE = "import_delete"
 
 class MainActivity : ComponentActivity() {
+    private var homePage by mutableStateOf("library")
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("home_page", homePage)
+        super.onSaveInstanceState(outState)
+    }
+
     private val model: LibraryModel by viewModels()
 
     /** Language this activity was created with: a change means its string resources are stale and need context recreation. */
@@ -147,6 +154,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        homePage = savedInstanceState?.getString("home_page") ?: "library"
         askPermissions()
         handleView(intent)
         // Back in the library with machines running sends the app to the background instead of closing the window
@@ -156,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
         })
-        setContent { AemuTheme { HomeWithTabs(model) } }
+        setContent { AemuTheme { HomeWithTabs(model, homePage) { homePage = it } } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -172,6 +180,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleView(i: Intent?) {
+        if (i?.getBooleanExtra("show_downloads", false) == true) {
+            homePage = "downloads"
+            i.removeExtra("show_downloads")
+        }
+        if (i?.action == Intent.ACTION_VIEW || i?.hasExtra(EXTRA_IMPORT) == true) homePage = "library"
         if (i?.action == Intent.ACTION_VIEW) {
             val u = i.data
             if (u != null) {
@@ -204,13 +217,26 @@ class MainActivity : ComponentActivity() {
 
 /** The library with the tab bar above it (the bar is only there while a machine is open). */
 @Composable
-private fun HomeWithTabs(model: LibraryModel) {
+private fun HomeWithTabs(model: LibraryModel, page: String, navigate: (String) -> Unit) {
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    androidx.activity.compose.BackHandler(enabled = page != "library") {
+        navigate(if (page == "tools") "library" else "tools")
+    }
     val tabs by rememberVmTabs()
     val bar = tabs.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         if (bar) VmTabStrip(tabs = tabs, current = null, topInset = true)
         Box(Modifier.weight(1f).fillMaxWidth()
-            .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) { Library(model) }
+            .then(if (bar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+            if (page == "library") holder.SaveableStateProvider("library") { Library(model) }
+            else RomToolsScreen(page, navigate) { uri -> model.import(uri); navigate("library") }
+        }
+        androidx.compose.material3.NavigationBar {
+            androidx.compose.material3.NavigationBarItem(selected = page == "library", onClick = { navigate("library") },
+                icon = { Icon(Icons.Rounded.Android, null) }, label = { Text("Library") })
+            androidx.compose.material3.NavigationBarItem(selected = page != "library", onClick = { navigate("tools") },
+                icon = { Icon(Icons.Rounded.Tune, null) }, label = { Text("ROM tools") })
+        }
     }
 }
 

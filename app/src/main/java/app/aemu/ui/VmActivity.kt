@@ -1664,7 +1664,9 @@ open class VmActivity : ComponentActivity() {
             vm.nativeBoot && vm.settings.navButtons == NavControls.DEFAULT_BUTTONS -> NavControls.MMI_BUTTONS
             else -> vm.settings.navButtons
         }
-        val buttons = NavControls.parse(navSetting).filter {
+        val guestNavigation = vm.img.api >= 11 && vm.settings.guestNavBar && !vm.recoveryMode && !vm.nativeBoot
+        fun showHostKey(key: NavButton) = !guestNavigation || key !in setOf(NavButton.BACK, NavButton.HOME, NavButton.RECENTS, NavButton.MENU)
+        val buttons = NavControls.parse(navSetting).filter(::showHostKey).filter {
             it != NavButton.RECENTS || vm.img.api >= 11
         }
         val skinKeys = skinLayout?.keys.orEmpty()
@@ -1692,7 +1694,7 @@ open class VmActivity : ComponentActivity() {
                 val spot = skinLayout?.led
                 LedIndicator(l, Modifier.align(if (spot != null) Alignment.TopStart else Alignment.TopCenter), spot)
             }
-            if (!showLog) skinLayout?.keys?.forEach { (button, area) -> key(button, area) { SkinKeyZone(button, area) } }
+            if (!showLog) skinLayout?.keys?.filter { showHostKey(it.first) }?.forEach { (button, area) -> key(button, area) { SkinKeyZone(button, area) } }
             if (romNote.isNotBlank() && !vm.recoveryMode && !vm.lowPowerBoot && !showLog && !menu) {
                 Surface(shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),

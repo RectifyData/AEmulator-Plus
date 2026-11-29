@@ -16,13 +16,17 @@ public final class SevenZReaders {
 
     /** The channel is only read from, never closed or repositioned by the native reader. */
     public static SevenZReader open(FileChannel ch) throws IOException {
+        return open(ch, 512 << 10);
+    }
+
+    public static SevenZReader open(FileChannel ch, int memoryKiB) throws IOException {
         if (NativeArc.AVAILABLE) {
             try {
-                return new Native(ch);
+                return new Native(ch, memoryKiB);
             } catch (UnsupportedOperationException | UnsatisfiedLinkError e) { /* e.g. AES, exotic coders: Java reader */
             } catch (IOException e) { /* damaged or not a 7z: the Java reader gives the usual diagnosis */ }
         }
-        return new Commons(ch);
+        return new Commons(ch, memoryKiB);
     }
 
     /** True when the native reader is in use for this archive. */
@@ -34,13 +38,13 @@ public final class SevenZReaders {
         private final List<Entry> entries = new ArrayList<>();
         private int idx = -1;
 
-        Native(FileChannel ch) throws IOException {
+        Native(FileChannel ch, int memoryKiB) throws IOException {
             this.ch = ch;
             Object src = new Object() {
                 @SuppressWarnings("unused") // called from native code
                 public int readAt(long pos, ByteBuffer dst) throws IOException { return ch.read(dst, pos); }
             };
-            h = NativeArc.szOpen(src, ch.size(), 512L << 20);
+            h = NativeArc.szOpen(src, ch.size(), (long) memoryKiB << 10);
             try {
                 int n = NativeArc.szCount(h);
                 long[] info = new long[2];
@@ -77,9 +81,9 @@ public final class SevenZReaders {
         private final SevenZFile z;
         private final List<Entry> entries = new ArrayList<>();
 
-        Commons(FileChannel ch) throws IOException {
+        Commons(FileChannel ch, int memoryKiB) throws IOException {
             ch.position(0);
-            z = SevenZFile.builder().setSeekableByteChannel(new NonClosing(ch)).get();
+            z = SevenZFile.builder().setSeekableByteChannel(new NonClosing(ch)).setMaxMemoryLimitKiB(memoryKiB).get();
             for (SevenZArchiveEntry e : z.getEntries()) entries.add(conv(e));
         }
 

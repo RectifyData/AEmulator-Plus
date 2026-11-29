@@ -223,7 +223,7 @@ class RomDownloadService : Service() {
         private fun announceDone(ctx: Context, file: File) {
             ensureChannels(ctx)
             val import = PendingIntent.getActivity(ctx, 2,
-                Intent(ctx, RomCatalogActivity::class.java).putExtra("show_downloads", true), mutable())
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("show_downloads", true), mutable())
             post(ctx, Notification.Builder(ctx, CH_DONE).setSmallIcon(R.drawable.ic_stat_vm)
                 .setContentTitle(ctx.getString(R.string.rom_dl_done))
                 .setContentText(ctx.getString(R.string.rom_dl_done_text, file.name))

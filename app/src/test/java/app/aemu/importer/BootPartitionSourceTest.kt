@@ -39,6 +39,20 @@ class BootPartitionSourceTest {
         assertArrayEquals(boot, BootPartitionSource.read(ByteArrayInputStream(zip), "rom.zip", dir))
         assertTrue(dir.list()!!.isEmpty())
     }
+    @Test fun sevenZipSelectsNestedBootImageAndCleansUp() = fixture { dir ->
+        val archive = File(dir, "firmware.7z")
+        org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(archive).use { out ->
+            for ((name, data) in listOf("system/system.img" to ByteArray(50), "slots/boot.img" to boot)) {
+                val entry = org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry()
+                entry.name = name
+                out.putArchiveEntry(entry)
+                out.write(data)
+                out.closeArchiveEntry()
+            }
+        }
+        archive.inputStream().use { assertArrayEquals(boot, BootPartitionSource.read(it, archive.name, dir)) }
+        assertEquals(listOf(archive.name), dir.list()!!.toList())
+    }
     @Test fun odinTarIsRecognized() = fixture { dir ->
         val tar = ByteArrayOutputStream().also { out -> TarArchiveOutputStream(out).use {
             it.putArchiveEntry(TarArchiveEntry("boot.img").apply { size = boot.size.toLong() }); it.write(boot); it.closeArchiveEntry()

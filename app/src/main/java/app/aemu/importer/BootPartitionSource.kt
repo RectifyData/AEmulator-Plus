@@ -5,7 +5,7 @@ import java.io.*
 import java.nio.file.Files
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
-import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import app.aemu.archive.SevenZReaders
 import org.apache.commons.compress.compressors.CompressorStreamFactory
 
 /** Content-first detection: TWRP boot.emmc.win is usually a raw boot image, not tar. */
@@ -45,10 +45,19 @@ internal object BootPartitionSource {
                     val limit = minOf(8L shl 30, scratch.usableSpace - (256L shl 20))
                     while (true) { val n = src.read(buf); if (n < 0) break; total += n; require(total <= limit) { "Not enough space for archive" }; out.write(buf, 0, n) }
                 }
-                SevenZFile.builder().setFile(temp).setMaxMemoryLimitKiB(65536).get().use { seven ->
-                    while (true) {
-                        val e = seven.nextEntry ?: break
-                        if (!e.isDirectory && candidate(e.name)) return seven.getInputStream(e).use { read(it, e.name, scratch, depth + 1) }
+                temp.inputStream().use { archive ->
+                    SevenZReaders.open(archive.channel, 65536).use { seven ->
+                        while (true) {
+                            val entry = seven.nextEntry() ?: break
+                            if (entry.isDirectory || !candidate(entry.name)) continue
+                            require(entry.size in 0L..MAX_BOOT.toLong()) { "Boot archive member exceeds 64 MiB" }
+                            val member = object : InputStream() {
+                                private val single = ByteArray(1)
+                                override fun read(): Int = if (read(single, 0, 1) < 0) -1 else single[0].toInt() and 255
+                                override fun read(b: ByteArray, off: Int, len: Int) = seven.read(b, off, len)
+                            }
+                            return read(member, entry.name, scratch, depth + 1)
+                        }
                     }
                 }
                 error("No boot partition in 7z archive")
