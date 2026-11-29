@@ -15,7 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -233,9 +233,9 @@ private fun HomeWithTabs(model: LibraryModel, page: String, navigate: (String) -
             else RomToolsScreen(page, navigate) { uri -> model.import(uri); navigate("library") }
         }
         androidx.compose.material3.NavigationBar {
-            androidx.compose.material3.NavigationBarItem(selected = page == "library", onClick = { navigate("library") },
+            NavigationBarItem(selected = page == "library", onClick = { navigate("library") },
                 icon = { Icon(Icons.Rounded.Android, null) }, label = { Text("Library") })
-            androidx.compose.material3.NavigationBarItem(selected = page != "library", onClick = { navigate("tools") },
+            NavigationBarItem(selected = page != "library", onClick = { navigate("tools") },
                 icon = { Icon(Icons.Rounded.Tune, null) }, label = { Text("ROM tools") })
         }
     }
