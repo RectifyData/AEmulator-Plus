@@ -75,7 +75,19 @@ internal fun RomToolsScreen(page: String, navigate: (String) -> Unit, importRom:
                     "downloads" -> {
                         val entries = RomShelf.entries(ctx)
                         if (entries.isEmpty()) item { Text("No downloaded ROMs yet.") }
-                        items(entries) { (name, uri) -> ToolCard(name, "Import") { importRom(uri) } }
+                        items(entries) { (name, uri) ->
+                            ElevatedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(name, style = MaterialTheme.typography.titleMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { importRom(uri) }) { Text("Import") }
+                                        TextButton(enabled = !busy, onClick = {
+                                            runOperation("Deleted $name") { RomShelf.delete(ctx, uri) }
+                                        }) { Text("Delete") }
+                                    }
+                                }
+                            }
+                        }
                     }
                     "move" -> {
                         val files = RomShelf.local(ctx)

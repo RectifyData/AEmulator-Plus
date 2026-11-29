@@ -112,8 +112,10 @@ class RomDownloadService : Service() {
                         if (uiVisible) _status.value = DownloadStatus.OpenInBrowser(url)
                         else { _status.value = DownloadStatus.Idle; announcePage(ctx, url) }
                     is RomDownloader.Outcome.Saved -> {
-                        RomShelf.preferences(ctx).getString("tree", null)?.let {
-                            RomShelf.move(ctx, outcome.file, Uri.parse(it))
+                        // The chosen folder can be gone (revoked grant, removed SD card). The download itself succeeded,
+                        // so on failure the ROM simply stays in app storage instead of being reported as failed.
+                        RomShelf.preferences(ctx).getString("tree", null)?.let { tree ->
+                            runCatching { RomShelf.move(ctx, outcome.file, Uri.parse(tree)) }
                         }
                         if (uiVisible) _status.value = DownloadStatus.Finished(outcome.file)
                         else { _status.value = DownloadStatus.Idle; announceDone(ctx, outcome.file) }
