@@ -52,7 +52,8 @@ open class Keeper : Service() {
             val open = PendingIntent.getActivity(ctx, BOOT_ID + slot, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             manager.notify(BOOT_ID + slot, Notification.Builder(ctx, BOOT_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_vm).setContentTitle("${img.name} has booted")
-                .setContentText("Tap to open the VM").setContentIntent(open).setAutoCancel(true).build())
+                .setContentText("Tap to open the VM").setContentIntent(open).setAutoCancel(true)
+                .setOnlyAlertOnce(true).build())
         }
 
         fun clearBootAlert(ctx: Context) {
