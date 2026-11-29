@@ -1,0 +1,20 @@
+name: Organise inherited tags
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/organise-inherited-tags.yml'
+      - 'docs/upstream-tag-archive.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.repository == 'RectifyData/AEmulator-Plus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Remove audited duplicate upstream tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/organise_inherited_tags.py
