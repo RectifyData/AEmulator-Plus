@@ -27,7 +27,7 @@ AEmulator Plus boots a real Android 1.0–17 system image straight from a firmwa
 
 ## Quick start
 
-1. Download the APK from [Releases](https://github.com/somerandomusernam2/AEmulator-Plus/releases) and install it.
+1. Download the APK from the [newest-first release index](docs/releases.md) and install it.
 2. Open AEmulator Plus → **Add firmware** and pick the file. Import takes a few minutes.
 3. Press **Start**. The first boot is slower: the system optimises its apps.
 4. Use the ⋮ menu for volume, power button and logs; the ⚙️ button opens app settings and language.
@@ -43,7 +43,7 @@ AEmulator Plus boots a real Android 1.0–17 system image straight from a firmwa
 The tested app release build uses JDK 21 and Android SDK 36. See [build/source instructions](docs/build-source.md), including native toolchain details and signing. 
 
 ```bash
-git clone https://github.com/somerandomusernam2/AEmulator-Plus.git
+git clone https://github.com/RectifyData/AEmulator-Plus.git
 cd AEmulator-Plus
 ./gradlew copyReleaseApks
 ```
@@ -63,7 +63,8 @@ This is a modified fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator)
 
 ## Links
 
-- My fork: [somerandomusernam2/AEmulator-Plus](https://github.com/somerandomusernam2/AEmulator-Plus)
+- This fork: [RectifyData/AEmulator-Plus](https://github.com/RectifyData/AEmulator-Plus)
+- Parent fork: [somerandomusernam2/AEmulator-Plus](https://github.com/somerandomusernam2/AEmulator-Plus)
 - Upstream: [uxazu/AEmulator](https://github.com/uxazu/AEmulator)
 - AEmulator-Sunset (huge credits for many features): [drel4/AEmulator-Sunset](https://github.com/drel4/AEmulator-Sunset)
 - Author: [somerandomusername2](https://github.com/somerandomusernam2)

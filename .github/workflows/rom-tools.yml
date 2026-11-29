@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/rom-tools.yml'
       - 'app/src/**'
+      - 'tools/update_release_index.py'
+      - 'CHANGELOG.md'
       - 'app/build.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle/**'
@@ -48,6 +50,7 @@ jobs:
           APK="AEmulator-Plus-${VERSION}-app.aemu.plus.apk"
           cp app/build/outputs/apk/debug/*.apk "$APK"
           echo "PREVIEW_APK=$APK" >> "$GITHUB_ENV"
+          echo "PREVIEW_VERSION=$VERSION" >> "$GITHUB_ENV"
           sha256sum "$APK" > "$APK.sha256"
       - name: Keep preview APK as a workflow artifact
         uses: actions/upload-artifact@v4
@@ -62,4 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" "$PREVIEW_APK" "$PREVIEW_APK.sha256" --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Background ROM imports, VM boot notifications, ten installable ARM32 CPU translator builds, Material 3 Expressive ROM tools tab, guest-drawn navigation for Android 3.0+, native 7-Zip boot archive extraction and optional host-root diagnostics. Debug-signed preview. In-place installation requires matching signing certificates. Guest boot compatibility has not been verified."
+          set -euo pipefail
+          TAG="v$PREVIEW_VERSION"
+          gh release create "$TAG" "$PREVIEW_APK" "$PREVIEW_APK.sha256" --target "$GITHUB_SHA" --prerelease --title "AEmulator Plus $PREVIEW_VERSION" --notes-file CHANGELOG.md
+      - name: Refresh newest-first release index
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/update_release_index.py

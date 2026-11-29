@@ -59,50 +59,42 @@ object AppUpdateManager {
      */
     suspend fun checkLatestRelease(): Result<ReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = URL(RELEASES_API)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 15000
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "AEmulator-Plus-App")
+            val candidates = mutableListOf<ReleaseInfo>()
+            var page = 1
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val conn = URL("$RELEASES_API?per_page=100&page=$page").openConnection() as HttpURLConnection
+                val array = try {
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 15000
+                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                    conn.setRequestProperty("User-Agent", "AEmulator-Plus-App")
+                    if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                        throw IOException("HTTP ${conn.responseCode}: ${conn.responseMessage}")
+                    }
+                    JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                } finally { conn.disconnect() }
 
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                throw Exception("HTTP ${conn.responseCode}: ${conn.responseMessage}")
-            }
-
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val array = JSONArray(text)
-            if (array.length() == 0) return@runCatching null
-
-            for (i in 0 until array.length()) {
-                val rel = array.getJSONObject(i)
-                if (rel.optBoolean("draft", false)) continue
-
-                val tagName = rel.optString("tag_name", "").trim()
-                val title = rel.optString("name", tagName)
-                val body = rel.optString("body", "")
-
-                val assets = rel.optJSONArray("assets") ?: continue
-                for (j in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(j)
-                    val assetName = asset.optString("name", "")
-                    if (UpdateAssetPolicy.matches(assetName, BuildConfig.APPLICATION_ID)) {
+                for (i in 0 until array.length()) {
+                    val rel = array.getJSONObject(i)
+                    if (rel.optBoolean("draft", false)) continue
+                    val tagName = rel.optString("tag_name", "").trim()
+                    val assets = rel.optJSONArray("assets") ?: continue
+                    for (j in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(j)
+                        val assetName = asset.optString("name", "")
+                        if (!UpdateAssetPolicy.matches(assetName, BuildConfig.APPLICATION_ID)) continue
                         val versionName = UpdateAssetPolicy.releaseVersion(tagName, assetName) ?: continue
-                        val downloadUrl = asset.getString("browser_download_url")
-                        val sizeBytes = asset.optLong("size", 0L)
-                        return@runCatching ReleaseInfo(
-                            versionName = versionName,
-                            tagName = tagName,
-                            title = title,
-                            body = body,
-                            downloadUrl = downloadUrl,
-                            fileName = assetName,
-                            sizeBytes = sizeBytes
-                        )
+                        val downloadUrl = asset.optString("browser_download_url")
+                        if (!downloadUrl.startsWith("$GITHUB_REPO_URL/releases/download/")) continue
+                        candidates += ReleaseInfo(versionName, tagName, rel.optString("name", tagName),
+                            rel.optString("body", ""), downloadUrl, assetName, asset.optLong("size", 0L))
                     }
                 }
+                if (array.length() < 100) break
+                page++
             }
-            null
+            UpdateAssetPolicy.newest(candidates) { it.versionName }
         }
     }
 
@@ -110,29 +102,8 @@ object AppUpdateManager {
      * Сравнение версий (семантическое сравнение сегментов чисел).
      * Возвращает true, если latestTag новее чем currentVersion.
      */
-    fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
-        val cleanLatest = latestTag.trim().removePrefix("v").removePrefix("V")
-        val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
-
-        if (cleanLatest.equals(cleanCurrent, ignoreCase = true)) return false
-
-        val latestParts = cleanLatest.split('.').map { segment ->
-            segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-        }
-        val currentParts = cleanCurrent.split('.').map { segment ->
-            segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-        }
-
-        val maxLen = maxOf(latestParts.size, currentParts.size)
-        for (i in 0 until maxLen) {
-            val l = latestParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (l > c) return true
-            if (l < c) return false
-        }
-
-        return false
-    }
+    fun isNewerVersion(latestTag: String, currentVersion: String): Boolean =
+        UpdateAssetPolicy.compareVersions(latestTag, currentVersion) > 0
 
     /**
      * Скачивание APK с поддержкой редиректов (GitHub перенаправляет на AWS S3) и отслеживанием прогресса.

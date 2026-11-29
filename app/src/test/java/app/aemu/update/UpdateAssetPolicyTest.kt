@@ -26,6 +26,15 @@ class UpdateAssetPolicyTest {
         assertEquals("0.0.0.3.18", UpdateAssetPolicy.releaseVersion("v0.0.0.3.18", plus))
         assertNull(UpdateAssetPolicy.releaseVersion("../../invalid", plus))
     }
+    @Test fun picksNewestVersionEvenWhenReleasesAreOutOfOrder() {
+        val versions = listOf("0.0.0.3.17.5", "0.0.0.3.17.4", "0.0.0.3.17.16", "0.0.0.3.17.12")
+        assertEquals("0.0.0.3.17.16", UpdateAssetPolicy.newest(versions) { it })
+        assertEquals("0.0.0.3.17.16", UpdateAssetPolicy.newest(versions.reversed()) { it })
+        assertTrue(UpdateAssetPolicy.compareVersions("0.0.0.3.17.10", "0.0.0.3.17.9") > 0)
+        assertTrue(UpdateAssetPolicy.compareVersions("v0.0.0.3.18", "0.0.0.3.17.99") > 0)
+        assertEquals(0, UpdateAssetPolicy.compareVersions("v0.0.0.3.17", "0.0.0.3.17.0"))
+        assertNull(UpdateAssetPolicy.newest(emptyList<String>()) { it })
+    }
     @Test fun matchingIsCaseInsensitiveButRequiresExactPackageSuffix() {
         assertTrue(UpdateAssetPolicy.matches(plus.uppercase(), "app.aemu.plus"))
         assertFalse(UpdateAssetPolicy.matches("$plus.zip", "app.aemu.plus"))
