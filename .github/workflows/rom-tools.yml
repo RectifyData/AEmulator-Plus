@@ -1,0 +1,25 @@
+name: Build ROM tools preview
+on:
+  push:
+    paths:
+      - '.github/workflows/rom-tools.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: bash gradlew :app:assembleDebug --stacktrace
+      - name: Publish preview APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk AEmulator-Plus-ROM-tools.apk
+          gh release create "rom-tools-preview-${GITHUB_RUN_NUMBER}" AEmulator-Plus-ROM-tools.apk --target "$GITHUB_SHA" --prerelease --title "ROM tools preview ${GITHUB_RUN_NUMBER}" --notes "Debug-signed Android preview with a ROM library, configurable storage, QEMU engine catalog and shareable compatibility reports. Device testing pending."
