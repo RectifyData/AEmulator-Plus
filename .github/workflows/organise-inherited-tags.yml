@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/organise-inherited-tags.yml'
       - 'docs/upstream-tag-archive.json'
+      - 'tools/organise_inherited_tags.py'
   workflow_dispatch:
 permissions:
   contents: write

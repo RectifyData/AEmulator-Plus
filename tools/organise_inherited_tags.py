@@ -18,7 +18,16 @@ def refs(repo):
             for x in json.loads(api(f"repos/{repo}/git/matching-refs/tags"))}
 
 def releases():
-    return set(json.loads(api(f"repos/{REPO}/releases?per_page=100", "--paginate", "--slurp", "--jq", "[.[][] | .tag_name]")))
+    tags = set()
+    page = 1
+    while True:
+        batch = json.loads(api(f"repos/{REPO}/releases?per_page=100&page={page}"))
+        if not isinstance(batch, list):
+            raise SystemExit("Unexpected releases API response")
+        tags.update(item["tag_name"] for item in batch)
+        if len(batch) < 100:
+            return tags
+        page += 1
 
 inventory = json.loads(Path("docs/upstream-tag-archive.json").read_text())
 local, upstream, protected = refs(REPO), refs(UPSTREAM), releases()
